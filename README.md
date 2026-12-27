@@ -13,6 +13,8 @@ ConfigServer berhenti beroperasi pada 31 Agustus 2025 dan kodenya dirilis di baw
 - Notifikasi email mati secara bawaan; LFD tetap bekerja. Port masuk bawaan hanya 22, 80, 443.
 - Installer mendeteksi dan menonaktifkan **UFW** (sekarang dan saat boot), dengan cadangan aturan.
 - Port SSH dideteksi otomatis (`sshd_config`, `ssh.socket`) dan dipantau saat berubah.
+- **Mendukung VPN WireGuard dan OpenVPN**: `csf --vpn` mengatur aturan firewall-nya, dan `csf-wg` memasang serta mengelola server WireGuard (tambah/hapus pengguna, start/stop, kode QR) dari satu tempat. Lihat [Server WireGuard lengkap](#server-wireguard-lengkap-csf-wg).
+- Mode Cloudflare: 80/443 hanya untuk IP Cloudflare. Lihat [Mode Cloudflare](#mode-cloudflare-csf---cfonly).
 - Perintah baru:
 
 | Perintah | Fungsi |
