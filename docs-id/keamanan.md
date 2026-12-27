@@ -49,3 +49,11 @@
 ## Cara membantu
 
 Laporkan lewat [SECURITY.md](../SECURITY.md). Tinjauan independen atas UI web dan parsing log LFD paling dibutuhkan.
+
+## Pembaruan (`csf --update`)
+
+- Hanya berjalan saat pengguna menjalankannya; tidak ada timer, cron, atau pembaruan otomatis.
+- Menghubungi `api.github.com` (info rilis) dan `github.com/wayan02/csf-firewall/releases/download/` (paket) lewat HTTPS. Alamat unduhan dari balasan API ditolak bila tidak berawalan alamat repo ini.
+- Paket diperiksa dengan SHA256 dari `SHA256SUMS` rilis yang sama sebelum dipasang. Ini melindungi dari berkas rusak/terpotong, **bukan** dari penyusupan akun GitHub proyek (paket dan checksum berasal dari tempat yang sama). Belum ada tanda tangan GPG.
+- Paket dijalankan sebagai root lewat `apt-get install` (postinst menjalankan installer). Sebelumnya `/etc/csf` dicadangkan ke `/root/csf-backup-*.tar.gz` (0600); bila cadangan, unduhan, atau pemeriksaan SHA256 gagal, tidak ada yang diubah.
+- Permintaan ke GitHub membuka alamat IP server dan user-agent `csf-id-update`; tidak ada data lain yang dikirim.

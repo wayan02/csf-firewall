@@ -5336,8 +5336,11 @@ sub doupdate
 {
     if ( $config{DOWNLOADSERVER} =~ /\.invalid\z/ )
     {
-        print "Pembaruan otomatis dinonaktifkan di CSF-ID (tidak ada server update bawaan).\n";
-        print "Perbarui dengan paket/rilis dari repo CSF-ID.\n";
+        # CSF-ID: tidak ada server update bawaan; pembaruan hanya manual dari GitHub Release
+        my @a = @ARGV[ 1 .. $#ARGV ];
+        push @a, "--force" if $input{command} eq "-uf";
+        my $ok = eval { ConfigServer::IdTools::do_update( @a ); 1 };
+        if ( !$ok ) { print STDERR "csf: " . ( $@ || "gagal" ); exit 1 }
         exit 0;
     }
 
@@ -5530,8 +5533,9 @@ sub docheck
 {
     if ( $config{DOWNLOADSERVER} =~ /\.invalid\z/ )
     {
-        print "Pembaruan otomatis dinonaktifkan di CSF-ID (tidak ada server update bawaan).\n";
-        print "Perbarui dengan paket/rilis dari repo CSF-ID.\n";
+        # CSF-ID: periksa rilis terbaru di GitHub (tidak mengubah apa pun)
+        my $ok = eval { ConfigServer::IdTools::do_update( "--check" ); 1 };
+        if ( !$ok ) { print STDERR "csf: " . ( $@ || "gagal" ); exit 1 }
         exit 0;
     }
 

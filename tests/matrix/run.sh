@@ -39,7 +39,7 @@ for f in src/install.generic.sh src/uninstall.generic.sh; do
 done
 
 echo "== Uji unit (IdTools)"
-prove -I src tests/module_idtools.t tests/module_wgtools.t || fail=1
+prove -I src tests/module_idtools.t tests/module_wgtools.t tests/module_update.t || fail=1
 
 echo "== Hasil: $([ $fail = 0 ] && echo LULUS || echo GAGAL)"
 exit $fail

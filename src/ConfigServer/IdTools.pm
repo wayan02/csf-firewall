@@ -96,6 +96,14 @@ sub take_lock
     return 1;
 }
 
+# Lepas kunci sebelum menjalankan proses anak yang juga memakai perintah CSF-ID
+# (mis. postinst paket memanggil 'csf --sshsync'); bila tidak, keduanya saling menunggu.
+sub release_lock
+{
+    if ( $lock_fh ) { close $lock_fh; undef $lock_fh }
+    return 1;
+}
+
 # #
 #   csf.conf: baca dan ubah satu nilai
 # #
@@ -292,7 +300,7 @@ sub restart_csf { return run( bin_csf( ), '-r' ) }
 sub restart_csf_checked
 {
     restart_csf( ) or die "csf -r gagal: konfigurasi sudah diubah tetapi belum diterapkan.\n"
-                        . "Perbaiki masalahnya (lihat 'csf -c'), lalu jalankan 'csf -r'.\n";
+                        . "Perbaiki masalahnya (baca pesan galat di atas), lalu jalankan 'csf -r'.\n";
     return 1;
 }
 
@@ -842,6 +850,192 @@ sub do_vpn
     }
 
     die "Gunakan: csf --vpn openvpn|wireguard on|off|status [port] [subnet]\n";
+}
+
+# #
+#   Pembaruan dari GitHub Release (csf --update)
+#
+#   Hanya dijalankan manual oleh pengguna. Mengunduh paket .deb rilis terbaru,
+#   memeriksa SHA256, mencadangkan /etc/csf, memasang, lalu menerapkan.
+#   Konfigurasi tidak ditimpa (installer memakai --if-missing).
+# #
+
+sub path_version  { $ENV{CSFID_VERSION}  || '/etc/csf/version.txt' }
+sub update_api    { $ENV{CSFID_UPDATE_API} || 'https://api.github.com/repos/wayan02/csf-firewall/releases/latest' }
+sub update_prefix { $ENV{CSFID_UPDATE_PREFIX} || 'https://github.com/wayan02/csf-firewall/releases/download/' }
+
+# "16.04+id2" atau "v16.04-id2" -> ( [16,4], 2 ); undef bila format tidak dikenal
+sub parse_version
+{
+    my ( $v ) = @_;
+    return ( ) unless defined $v;
+    $v =~ s/\Av//;
+    return ( ) unless $v =~ /\A(\d+(?:\.\d+)*)[+-]id(\d+)\z/;
+    return ( [ split /\./, $1 ], $2 + 0 );
+}
+
+# -1, 0, 1 seperti <=>; undef bila salah satu tidak bisa dibaca
+sub compare_versions
+{
+    my ( $a, $b ) = @_;
+    my ( $ab, $ai ) = parse_version( $a ) or return undef;
+    my ( $bb, $bi ) = parse_version( $b ) or return undef;
+    my $n = @$ab > @$bb ? scalar @$ab : scalar @$bb;
+    for my $i ( 0 .. $n - 1 )
+    {
+        my $c = ( $ab->[$i] // 0 ) <=> ( $bb->[$i] // 0 );
+        return $c if $c;
+    }
+    return $ai <=> $bi;
+}
+
+sub current_version
+{
+    for my $l ( slurp_lines( path_version( ) ) )
+    {
+        $l =~ s/^\s+|\s+$//g;
+        return $l if length $l;
+    }
+    return undef;
+}
+
+sub http_get_file
+{
+    my ( $url, $dest ) = @_;
+    die "URL bukan HTTPS: $url\n" unless $url =~ m{\Ahttps://};
+    my $curl = $ENV{CSFID_CURL} || '/usr/bin/curl';
+    -x $curl or die "curl tidak ditemukan ($curl)\n";
+    return run( $curl, '-fsSL', '--proto', '=https', '--max-time', '180', '-A', 'csf-id-update', '-o', $dest, $url );
+}
+
+# Ambil info rilis terbaru: { tag, deb_url, sums_url }
+sub fetch_latest_release
+{
+    my ( $tmp ) = @_;
+    require JSON::PP;
+    my $f = "$tmp/latest.json";
+    http_get_file( update_api( ), $f ) or die "Gagal menghubungi GitHub untuk memeriksa rilis terbaru.\n";
+    my $raw = join( "\n", slurp_lines( $f ) );
+    my $j = eval { JSON::PP::decode_json( $raw ) } or die "Balasan GitHub tidak dapat dibaca.\n";
+    my $tag = $j->{tag_name} // '';
+    parse_version( $tag ) or die "Format tag rilis tidak dikenal: $tag\n";
+    my %url;
+    for my $a ( @{ $j->{assets} || [ ] } )
+    {
+        next unless ref $a eq 'HASH';
+        $url{ $a->{name} // '' } = $a->{browser_download_url} // '';
+    }
+    my $pre = update_prefix( );
+    for my $n ( 'csf-id_all.deb', 'SHA256SUMS' )
+    {
+        my $u = $url{$n} or die "Rilis $tag tidak memuat berkas $n.\n";
+        # hanya unduh dari repo ini, bukan dari alamat sembarang yang ada di balasan API
+        index( $u, $pre ) == 0 or die "Alamat unduhan di luar repo CSF-ID ditolak: $u\n";
+    }
+    return { tag => $tag, deb_url => $url{'csf-id_all.deb'}, sums_url => $url{SHA256SUMS} };
+}
+
+sub sha256_of
+{
+    my ( $file ) = @_;
+    require Digest::SHA;
+    open( my $fh, '<:raw', $file ) or die "tidak bisa membaca $file: $!\n";
+    my $d = Digest::SHA->new( 256 );
+    $d->addfile( $fh );
+    close $fh;
+    return $d->hexdigest;
+}
+
+# Periksa berkas terhadap isi SHA256SUMS ("<hash>  <nama>")
+sub verify_sha256
+{
+    my ( $file, $name, $sums ) = @_;
+    for my $l ( slurp_lines( $sums ) )
+    {
+        next unless $l =~ /\A([0-9a-fA-F]{64})\s+\*?(\S+)\z/;
+        next unless $2 eq $name;
+        return lc( $1 ) eq sha256_of( $file ) ? 1 : 0;
+    }
+    return 0;
+}
+
+sub do_update
+{
+    take_lock( );
+    my %o;
+    for my $a ( @_ )
+    {
+        if    ( $a eq '--check' ) { $o{check} = 1 }
+        elsif ( $a eq '--yes' or $a eq '-y' ) { $o{yes} = 1 }
+        elsif ( $a eq '--force' ) { $o{force} = 1 }
+        else  { die "Gunakan: csf --update [--check] [--yes] [--force]\n" }
+    }
+
+    my $cur = current_version( ) // '(tidak diketahui)';
+    require File::Temp;
+    my $tmp = File::Temp::tempdir( 'csf-update-XXXXXX', TMPDIR => 1, CLEANUP => 1 );
+    chmod 0700, $tmp;
+
+    print "Versi terpasang : $cur\n";
+    my $rel = fetch_latest_release( $tmp );
+    print "Rilis terbaru   : $rel->{tag}\n";
+
+    my $cmp = compare_versions( $rel->{tag}, $cur );
+    if ( defined $cmp and $cmp <= 0 and !$o{force} )
+    {
+        print $cmp == 0 ? "Sudah versi terbaru.\n" : "Versi terpasang lebih baru dari rilis terbaru; tidak ada yang dilakukan.\n";
+        return 1;
+    }
+    print "Ada versi yang lebih baru.\n" if defined $cmp and $cmp > 0;
+    if ( $o{check} )
+    {
+        print "Perbarui dengan: csf --update\n" if defined $cmp and $cmp > 0;
+        return 1;
+    }
+
+    ( -x '/usr/bin/dpkg' or $ENV{CSFID_APTGET} ) or die "Pembaruan otomatis hanya untuk Debian/Ubuntu (.deb). Untuk instalasi dari sumber: git pull lalu sh install.sh di folder src.\n";
+
+    unless ( $o{yes} )
+    {
+        die "Tidak ada terminal interaktif; tambahkan --yes untuk melanjutkan.\n" unless -t STDIN;
+        print "Lanjutkan memperbarui ke $rel->{tag}? Konfigurasi dicadangkan dulu dan tidak ditimpa. [y/N] ";
+        my $ans = <STDIN>;
+        die "Dibatalkan.\n" unless defined $ans and $ans =~ /\A\s*[yY]/;
+    }
+
+    # 1. cadangan
+    my $bdir = $ENV{CSFID_BACKUPDIR} || '/root';
+    my @t = localtime;
+    my $bk = sprintf( '%s/csf-backup-%04d%02d%02d-%02d%02d%02d.tar.gz', $bdir, $t[5] + 1900, $t[4] + 1, @t[ 3, 2, 1, 0 ] );
+    my $confdir = $ENV{CSFID_CONFDIR} || '/etc/csf';
+    my $old = umask( 0077 );
+    my $okb = system( 'tar', '-czf', $bk, '-C', '/', substr( $confdir, 1 ) ) == 0;
+    umask( $old );
+    $okb or die "Gagal membuat cadangan; pembaruan dibatalkan (tidak ada yang diubah).\n";
+    print "Cadangan konfigurasi: $bk\n";
+
+    # 2. unduh dan verifikasi
+    my ( $deb, $sums ) = ( "$tmp/csf-id_all.deb", "$tmp/SHA256SUMS" );
+    http_get_file( $rel->{deb_url},  $deb )  or die "Gagal mengunduh paket; tidak ada yang diubah.\n";
+    http_get_file( $rel->{sums_url}, $sums ) or die "Gagal mengunduh SHA256SUMS; tidak ada yang diubah.\n";
+    verify_sha256( $deb, 'csf-id_all.deb', $sums )
+        or die "SHA256 paket TIDAK cocok dengan SHA256SUMS; pembaruan dibatalkan (tidak ada yang diubah).\n";
+    print "SHA256 paket cocok.\n";
+
+    # 3. pasang
+    local $ENV{DEBIAN_FRONTEND} = 'noninteractive';
+    my $apt = $ENV{CSFID_APTGET} || '/usr/bin/apt-get';
+    release_lock( );     # postinst paket memanggil 'csf --sshsync' yang memakai kunci yang sama
+    run( $apt, 'install', '-y', $deb )
+        or die "Pemasangan paket gagal. Konfigurasi Anda tidak diubah oleh pembaruan ini; cadangan: $bk\n";
+
+    # 4. terapkan kode baru
+    restart_csf( ) or die "Paket terpasang tetapi 'csf -r' gagal. Baca pesan galat di atas. Cadangan: $bk\n";
+    restart_lfd_best_effort( );
+    my $new = current_version( ) // '?';
+    print "Pembaruan selesai. Versi sekarang: $new\n";
+    print "Buka sesi SSH baru untuk memastikan akses masih berfungsi. Pemulihan: lihat README (bagian Memperbarui).\n";
+    return 1;
 }
 
 1;

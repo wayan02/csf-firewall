@@ -168,56 +168,49 @@ sudo apt install ./csf-id_all.deb
 
 `apt` memasang dependensi otomatis. Paket menjalankan installer yang sama, jadi UFW juga dinonaktifkan. Verifikasi berkas dengan `SHA256SUMS` di halaman rilis: `sha256sum -c --ignore-missing SHA256SUMS`.
 
-Ini memasang berkas lokal; belum ada repo apt, jadi `apt upgrade` tidak memperbarui paket ini. Untuk memperbarui, unduh rilis baru dan jalankan perintah yang sama. Bangun sendiri dari sumber: `sh packaging/build-deb.sh`.
+Ini memasang berkas lokal; belum ada repo apt, jadi `apt upgrade` tidak memperbarui paket ini. Untuk memperbarui gunakan `sudo csf --update` (lihat [Memperbarui](#memperbarui)). Bangun sendiri dari sumber: `sh packaging/build-deb.sh`.
 
 CSF mulai dalam **mode TESTING** (firewall dilepas otomatis dalam beberapa menit). Setelah memastikan SSH masih bisa masuk dari sesi baru: `sudo csf --confirm`.
 
 ## Memperbarui
 
-Pembaruan **tidak mengubah konfigurasi Anda**: installer hanya menyalin file konfigurasi yang belum ada (`/etc/csf/csf.conf`, `csf.allow`, `csf.deny`, dan lainnya tidak ditimpa), sedangkan kode di `/usr/sbin` dan `/usr/local/csf/lib` diganti. Tidak ada pembaruan otomatis: Anda yang memutuskan kapan memperbarui. Baca catatan rilis atau [CHANGELOG-ID.md](CHANGELOG-ID.md) dulu.
-
-Jalankan langkah ini satu per satu, dan **biarkan satu sesi SSH tetap terbuka** sampai selesai.
+Pembaruan **tidak mengubah konfigurasi Anda** dan **tidak perlu memasang dari awal**: file konfigurasi (`/etc/csf/csf.conf`, `csf.allow`, `csf.deny`, dan lainnya) tidak ditimpa, hanya kode di `/usr/sbin` dan `/usr/local/csf/lib` yang diganti. Tidak ada pembaruan otomatis: Anda yang memutuskan kapan memperbarui.
 
 ```sh
-# 1. Cadangkan konfigurasi (jangan dilewati; hanya beberapa detik)
-sudo cp -a /etc/csf /root/csf-backup-$(date +%F-%H%M)
-
-# 2. Unduh rilis terbaru dan periksa checksum-nya
-cd "$(mktemp -d)"
-wget https://github.com/wayan02/csf-firewall/releases/latest/download/csf-id_all.deb
-wget https://github.com/wayan02/csf-firewall/releases/latest/download/SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS      # harus menampilkan: csf-id_all.deb: OK
-
-# 3. Pasang di atas versi lama
-sudo apt install ./csf-id_all.deb
-
-# 4. Terapkan kode baru
-sudo csf -r && sudo systemctl restart lfd
-
-# 5. Pastikan semuanya sehat
-csf --version
-sudo csf --sshsync                            # port SSH tetap terbuka (hanya menambah, tidak menghapus)
-sudo csf --ui status                          # bila UI aktif; ikuti peringatannya, mis. port yang diblokir peramban
+sudo csf --update --check    # lihat apakah ada versi baru (tidak mengubah apa pun)
+sudo csf --update            # perbarui (menanyakan konfirmasi)
 ```
 
-Buka **sesi SSH baru** dan pastikan Anda masih bisa masuk sebelum menutup sesi lama.
+`csf --update` mengerjakan, berurutan: mengambil info rilis terbaru dari GitHub (HTTPS, hanya repo ini), mencadangkan `/etc/csf` ke `/root/csf-backup-*.tar.gz` (mode 0600), mengunduh paket dan **memeriksa SHA256**-nya, memasang dengan `apt-get`, lalu menjalankan `csf -r` dan merestart LFD. Jika cadangan, unduhan, atau pemeriksaan SHA256 gagal, tidak ada yang diubah. Tambahkan `--yes` untuk melewati pertanyaan (mis. dari skrip). Perintah ini hanya untuk Debian/Ubuntu yang dipasang lewat `.deb`.
 
-Jika dipasang dari sumber (`git clone`), ganti langkah 2-3 dengan:
+Setelah selesai, **buka sesi SSH baru** dan pastikan Anda masih bisa masuk sebelum menutup sesi lama. Biarkan satu sesi SSH tetap terbuka selama pembaruan.
 
-```sh
-cd csf-firewall && git pull && cd src && sudo sh install.sh
-```
+> Catatan keamanan: SHA256 memastikan paket tidak rusak atau terpotong saat diunduh. Ia berasal dari rilis yang sama, jadi tidak melindungi bila akun GitHub proyek ini sendiri disusupi. Baca [CHANGELOG-ID.md](CHANGELOG-ID.md) sebelum memperbarui di server penting.
 
 Pengecualian yang perlu diketahui:
 - Nilai bawaan baru **tidak** otomatis menggantikan nilai yang sudah ada di `csf.conf`. Contohnya, server yang masih memakai `UI_PORT = "6666"` (diblokir Chrome/Firefox) perlu menjalankan `sudo csf --ui on` sekali; ini memindahkan port ke 8666 dan membuat password UI baru.
 - Mode `TESTING` tidak berubah. Bila sudah `csf --confirm`, tetap permanen.
-- `apt upgrade` tidak memperbarui paket ini karena belum ada repo apt.
+- Versi lama (sebelum `csf --update` ada) belum punya perintah ini: pasang sekali secara manual, lalu seterusnya cukup `csf --update`.
+
+**Cara manual** (bila `csf --update` tidak bisa dipakai, atau instalasi dari sumber):
+
+```sh
+sudo cp -a /etc/csf /root/csf-backup-$(date +%F-%H%M)
+cd "$(mktemp -d)"
+wget https://github.com/wayan02/csf-firewall/releases/latest/download/csf-id_all.deb
+wget https://github.com/wayan02/csf-firewall/releases/latest/download/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS      # harus menampilkan: csf-id_all.deb: OK
+sudo apt install ./csf-id_all.deb
+sudo csf -r && sudo systemctl restart lfd
+```
+
+Dari sumber (`git clone`): `cd csf-firewall && git pull && cd src && sudo sh install.sh`.
 
 **Mengembalikan bila ada masalah:**
 
 ```sh
 sudo systemctl stop lfd
-sudo rm -rf /etc/csf && sudo cp -a /root/csf-backup-TANGGAL /etc/csf    # sesuaikan nama folder cadangan
+sudo rm -rf /etc/csf && sudo tar -xzf /root/csf-backup-TANGGAL.tar.gz -C /     # atau: sudo cp -a /root/csf-backup-TANGGAL /etc/csf
 sudo csf -r && sudo systemctl start lfd
 ```
 

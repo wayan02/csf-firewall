@@ -14,7 +14,8 @@ Semua perintah dijalankan sebagai root (`sudo csf ...`). `csf --help` menampilka
 | `csf -ra` | Restart csf lalu LFD |
 | `csf -x` / `csf -e` | Nonaktifkan / aktifkan csf dan LFD sepenuhnya |
 | `csf -v` | Versi |
-| `csf -c` | Periksa pembaruan (dinonaktifkan di CSF-ID) |
+| `csf -c` | Periksa rilis terbaru di GitHub (sama dengan `csf --update --check`; tidak mengubah apa pun) |
+| `csf -u` / `csf --update [--yes]` | Perbarui ke rilis terbaru: cadangan `/etc/csf`, verifikasi SHA256, pasang, terapkan. Hanya manual |
 | `csf --confirm` | Keluar dari mode TESTING |
 
 > `csf -f` membuat server tanpa firewall. LFD dapat menyalakannya kembali.

@@ -13,6 +13,7 @@ Rilis pertama fork. Dasar: Aetherinox/csf-firewall 16.04.
 - Audit keamanan internal (docs-id/keamanan.md): TLS 1.2+, cookie `HttpOnly`/`SameSite`, header keamanan, token dari urandom, perbandingan kredensial waktu-konstan, escape XSS, `csf.conf` mode 0600, kunci privat di repo dihapus, `flock` pada perintah CSF-ID.
 - Sinkron port SSH juga berjalan setelah ssh/sshd berhasil start (drop-in `ExecStartPost`).
 - `csf-wg`: pasang dan kelola server WireGuard (install, add/del pengguna, start/stop, QR) dengan modul `WgTools.pm` dan tes `tests/module_wgtools.t`.
+- `csf --update [--check] [--yes]`: pembaruan satu perintah dari GitHub Release (cadangan `/etc/csf`, verifikasi SHA256, `apt-get install`, terapkan). Hanya berjalan manual; tidak ada pembaruan otomatis.
 - Dokumentasi Bahasa Indonesia di `docs-id/`.
 - Paket `.deb` lewat `packaging/build-deb.sh`; workflow `release.yml` menerbitkannya ke GitHub Release saat tag `vX-idN` di-push.
 
