@@ -1,11 +1,11 @@
 # Changelog CSF-ID
 
-## 16.04+id4
+## 16.04+id3
+- Perbaikan: UI rusak (tombol tema, ikon, dan spinner macet) karena file JavaScript dikirim sebagai `text/plain` sementara header `nosniff` membuat peramban menolak menjalankannya. Sekarang `application/javascript`. Panggilan ke Google Fonts dihapus.
 - Perbaikan: UI tidak lagi menggantung ("muter-muter") pada halaman yang lama, mis. "Check Server Security". Batas 10 detik di awal koneksi sebelumnya ikut membunuh proses halaman; sekarang setelah sesi sah batasnya 600 detik.
 - Perbaikan: `csf --ui on` mencetak URL, pengguna, dan password paling akhir, setelah keluaran `csf -r` yang panjang, sehingga tidak terdorong keluar layar.
 - Perbaikan: peringatan binary SENDMAIL tidak lagi muncul bila semua notifikasi email mati; paket `.deb` kini bergantung pada `unzip`.
-
-## 16.04+id3
+- Perbaikan: tampilan ponsel (tidak ada lagi geser horizontal; kolom input Quick Actions muat). Panel Upgrade menjelaskan `csf --update` alih-alih pesan galat ke server ConfigServer.
 - Perbaikan: `csf --uiallow` kini juga mengisi `/etc/csf/ui/ui.allow` (daftar izin LFD, `UI_ALLOW`); sebelumnya firewall terbuka tetapi UI memutus koneksi (`ERR_CONNECTION_RESET`). `csf --uideny` menghapus entri itu.
 
 ## 16.04+id2

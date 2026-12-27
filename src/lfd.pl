@@ -14300,7 +14300,6 @@ SVG_EOF
     <link rel="preload" href="$images/configserver.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="$images/configserver.css"></noscript>
     <link rel="icon" type="image/x-icon" href="$images/csf.png">
-    <link href='https://fonts.googleapis.com/css?family=Raleway:400,700' rel='stylesheet' type='text/css'>
     <title>ConfigServer Security &amp; Firewall</title>
     <meta charset='utf-8'>
     <meta name='viewport' content='width=device-width, initial-scale=1'>
@@ -14574,7 +14573,6 @@ EOF
     <link rel="preload" href="$images/configserver.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="$images/configserver.css"></noscript>
     <link rel="icon" type="image/x-icon" href="$images/csf.png">
-    <link href='https://fonts.googleapis.com/css?family=Raleway:400,700' rel='stylesheet' type='text/css'>
     <title>ConfigServer eXploit Scanner</title>
     <meta charset='utf-8'>
     <meta name='viewport' content='width=device-width, initial-scale=1'>
@@ -14684,7 +14682,10 @@ EOF
                             }
                             elsif ( $file =~ /^\/images\/((\w+\/)?(\w+\/)?(\w+\/)?[\w\-]+\.([\w\-]+\.js))/i )
                             {
-                                print "Content-type: text/plain\r\n";
+                                # CSF-ID: harus tipe JavaScript. Dengan "X-Content-Type-Options: nosniff"
+                                # peramban menolak menjalankan skrip bertipe text/plain (UI rusak:
+                                # tema, ikon, dan spinner tidak berfungsi).
+                                print "Content-type: application/javascript\r\n";
                             }
                             elsif ( $file =~ /^\/images\/((\w+\/)?(\w+\/)?(\w+\/)?[\w\-]+\.([\w\-]+\.woff2|woff2))/i )
                             {

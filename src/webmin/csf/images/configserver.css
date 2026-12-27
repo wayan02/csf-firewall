@@ -3006,3 +3006,54 @@ div#editor
 {
     font-family: monospace !important;
 }
+/*
+	CSF-ID › Layar sempit (ponsel)
+	Tanpa ini tabel "Quick Actions" dan kolom input melebihi lebar layar
+	sehingga halaman bisa digeser ke samping dan teks terpotong.
+*/
+
+@media ( max-width: 767px )
+{
+	html,
+	body
+	{
+		max-width: 100%;
+		overflow-x: hidden;
+	}
+
+	.table
+	{
+		table-layout: auto;
+		width: 100%;
+	}
+
+	.table td,
+	.table th
+	{
+		word-break: break-word;
+		overflow-wrap: anywhere;
+	}
+
+	.table input[type="text"],
+	.table input[type="password"],
+	.table input[type="number"],
+	.table select,
+	.table textarea,
+	.table .form-control
+	{
+		box-sizing: border-box;
+		max-width: 100%;
+	}
+
+	.table form input[type="text"]
+	{
+		width: 100%;
+	}
+
+	pre,
+	code
+	{
+		white-space: pre-wrap;
+		word-break: break-word;
+	}
+}

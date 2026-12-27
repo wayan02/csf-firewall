@@ -3907,9 +3907,17 @@ EOF
         #   resp        str     upgrade status or version
         # #
 
-        my ( $can_upgrade, $resp )  = &version_get( "csf", $myv );
+        # CSF-ID: tidak ada server update bawaan; pembaruan dilakukan manual dari terminal.
+        my $csfid_noupdate          = ( $config{DOWNLOADSERVER} =~ /\.invalid\z/ ) ? 1 : 0;
+        my ( $can_upgrade, $resp )  = $csfid_noupdate ? ( 0, "" ) : &version_get( "csf", $myv );
         $resp                       = ConfigServer::Sanitize::html_escape( $resp );
-        if ( $can_upgrade )
+        if ( $csfid_noupdate )
+        {
+            print "<tr><td style='width:100%'>Pembaruan CSF-ID dilakukan manual dari terminal, tidak ada pembaruan otomatis: "
+                . "<code>csf --update --check</code> untuk memeriksa rilis terbaru, <code>csf --update</code> untuk memperbarui "
+                . "(konfigurasi dicadangkan dan tidak ditimpa). Lihat <a href='https://github.com/wayan02/csf-firewall/releases' target='_blank' rel='noopener noreferrer'>catatan rilis</a>.</td></tr>\n";
+        }
+        elsif ( $can_upgrade )
         {
             print "<tr><td><button name='action' value='upgrade' type='submit' class='btn btn-default' style='width: 200px;'>Upgrade csf</button></td><td style='width:100%'><b>A new version of csf (v$resp) is available. Upgrading will retain your settings<br><a href='https://$config{DOWNLOADSERVER}/csf/changelog.txt' target='_blank'>View ChangeLog</a></b></td></tr>\n";
         }
