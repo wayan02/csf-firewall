@@ -285,6 +285,53 @@ is( system( 'bash', '-n', "$d/csfpost.sh" ), 0, 'csfpost.sh hasil generate lolos
     unlike( $o, qr/Password/, 'status nonaktif tidak menampilkan password' );
 }
 
+
+# --- UI: daftar izin tingkat LFD (ui.allow) -------------------------------
+{
+    my $u = tempdir( CLEANUP => 1 );
+    mkdir "$u/ui";
+    put( "$u/csf.conf", qq{UI = "1"\nUI_PORT = "8666"\nUI_ALLOW = "1"\n} );
+    local $ENV{CSFID_CONF}   = "$u/csf.conf";
+    local $ENV{CSFID_UIDIR}  = "$u/ui";
+    local $ENV{CSFID_CSF}    = '/bin/true';
+    local $ENV{CSFID_NOLOCK} = 1;
+    my $f = "$u/ui/ui.allow";
+
+    sub quiet { my ( $c ) = @_; open( my $s, '>&', \*STDOUT ); open( STDOUT, '>', '/dev/null' ); my $r = eval { $c->( ) }; my $e = $@; close STDOUT; open( STDOUT, '>&', $s ); return $e }
+
+    is( quiet( sub { ConfigServer::IdTools::do_uiallow( '203.0.113.5', '1h' ) } ), '', 'uiallow tanpa galat' );
+    like( get( $f ), qr/\A203\.0\.113\.5 # csf-id exp=\d+\n\z/, 'IP dicatat di ui.allow (daftar izin LFD)' );
+    my ( $exp ) = get( $f ) =~ /exp=(\d+)/;
+    ok( $exp > time( ) + 3500 && $exp <= time( ) + 3601, 'kedaluwarsa sesuai durasi' );
+
+    # LFD memakai kolom pertama sebagai IP; komentar sesudahnya diabaikan
+    my ( $first ) = split /\s/, ( split /\n/, get( $f ) )[0];
+    is( $first, '203.0.113.5', 'format terbaca oleh parser LFD' );
+
+    quiet( sub { ConfigServer::IdTools::do_uiallow( '203.0.113.5', '2h' ) } );
+    is( scalar( () = get( $f ) =~ /^203\.0\.113\.5 /mg ), 1, 'izin ulang tidak menggandakan entri' );
+
+    put( $f, "# dibuat admin\n198.51.100.0/24\n198.51.100.9 # manual\n" . get( $f ) );
+    quiet( sub { ConfigServer::IdTools::do_uiallow( '198.51.100.9', '1h' ) } );
+    unlike( get( $f ), qr/198\.51\.100\.9 # csf-id/, 'entri manual admin tidak ditimpa' );
+    like( get( $f ), qr/^198\.51\.100\.0\/24$/m, 'baris admin lain utuh' );
+    like( get( $f ), qr/^# dibuat admin$/m, 'komentar admin utuh' );
+
+    quiet( sub { ConfigServer::IdTools::do_uideny( '203.0.113.5' ) } );
+    unlike( get( $f ), qr/203\.0\.113\.5/, 'uideny menghapus entri dari ui.allow' );
+    like( get( $f ), qr/198\.51\.100\.9 # manual/, 'uideny tidak menyentuh entri manual' );
+
+    # entri kedaluwarsa dibersihkan
+    my @l = ConfigServer::IdTools::ui_allow_clean( 2000, undef, '192.0.2.1 # csf-id exp=1000', '192.0.2.2 # csf-id exp=3000', '192.0.2.3' );
+    is_deeply( \@l, [ '192.0.2.2 # csf-id exp=3000', '192.0.2.3' ], 'entri kedaluwarsa dibuang, lainnya tetap' );
+
+    # UI_ALLOW=0: tidak menulis ui.allow
+    put( "$u/csf.conf", qq{UI = "1"\nUI_PORT = "8666"\nUI_ALLOW = "0"\n} );
+    unlink $f;
+    quiet( sub { ConfigServer::IdTools::do_uiallow( '203.0.113.7', '1h' ) } );
+    ok( !-e $f, 'UI_ALLOW=0: ui.allow tidak dibuat' );
+}
+
 # --- password acak ---------------------------------------------------
 my $p1 = ConfigServer::IdTools::random_password( 24 );
 my $p2 = ConfigServer::IdTools::random_password( 24 );

@@ -1,5 +1,8 @@
 # Changelog CSF-ID
 
+## 16.04+id3
+- Perbaikan: `csf --uiallow` kini juga mengisi `/etc/csf/ui/ui.allow` (daftar izin LFD, `UI_ALLOW`); sebelumnya firewall terbuka tetapi UI memutus koneksi (`ERR_CONNECTION_RESET`). `csf --uideny` menghapus entri itu.
+
 ## 16.04+id2
 - Baru: `csf-wg` untuk memasang dan mengelola server WireGuard (install, add/del pengguna, start/stop, kode QR). Endpoint klien otomatis memakai IP VPS.
 - Baru: `csf --update [--check] [--yes]` untuk memperbarui dari GitHub Release (cadangan `/etc/csf`, verifikasi SHA256, `apt-get install`, terapkan). `csf -c` memeriksa rilis terbaru. Hanya berjalan manual.

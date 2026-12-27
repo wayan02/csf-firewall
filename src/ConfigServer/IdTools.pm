@@ -725,6 +725,55 @@ sub do_ui
     die "Gunakan: csf --ui on|off|status\n";
 }
 
+# LFD punya daftar izin KEDUA di tingkat aplikasi (UI_ALLOW = "1", bawaan): UI hanya melayani
+# IP yang tercantum di ui.allow dan langsung menutup koneksi lainnya (browser: CONNECTION_RESET),
+# walaupun firewall sudah mengizinkan. Entri yang kita kelola ditandai "# csf-id exp=EPOCH".
+sub path_uiallow { path_uidir( ) . '/ui.allow' }
+
+use constant UIALLOW_TAG => '# csf-id exp=';
+
+# Buang entri kelolaan kita yang sudah kedaluwarsa (dan, bila $ip diberikan, entri untuk IP itu).
+sub ui_allow_clean
+{
+    my ( $now, $ip, @lines ) = @_;
+    my @out;
+    for my $l ( @lines )
+    {
+        if ( $l =~ /\A(\S+)\s+\Q@{[ UIALLOW_TAG ]}\E(\d+)\s*\z/ )
+        {
+            next if $2 <= $now;
+            next if defined $ip and $1 eq $ip;
+        }
+        push @out, $l;
+    }
+    return @out;
+}
+
+sub ui_allow_add
+{
+    my ( $ip, $secs, $now ) = @_;
+    $now //= time( );
+    my $f = path_uiallow( );
+    -d path_uidir( ) or return 0;
+    my @lines = slurp_lines( $f );
+    # IP yang sudah dicantumkan manual oleh admin tidak diubah
+    return 1 if grep { /\A\Q$ip\E(?:\s.*)?\z/ and !/\A\S+\s+\Q@{[ UIALLOW_TAG ]}\E\d+\s*\z/ } @lines;
+    @lines = ui_allow_clean( $now, $ip, @lines );
+    push @lines, "$ip " . UIALLOW_TAG . ( $now + $secs );
+    write_lines( $f, @lines );
+    return 1;
+}
+
+sub ui_allow_del
+{
+    my ( $ip, $now ) = @_;
+    $now //= time( );
+    my $f = path_uiallow( );
+    return 1 unless -e $f;
+    write_lines( $f, ui_allow_clean( $now, $ip, slurp_lines( $f ) ) );
+    return 1;
+}
+
 sub do_uiallow
 {
     take_lock( );
@@ -737,6 +786,9 @@ sub do_uiallow
     my $port = conf_get( 'UI_PORT' ) || UI_DEFAULT_PORT;
     run( bin_csf( ), '-ta', $ip, $secs, '-p', $port, '-d', 'in', 'csf-ui' )
         or die "csf -ta gagal\n";
+    # daftar izin di tingkat UI (LFD); tanpa ini UI menutup koneksi walau firewall terbuka
+    my $ua = conf_get( 'UI_ALLOW' );
+    ui_allow_add( $ip, $secs ) if defined $ua and $ua eq '1';
     print "IP $ip boleh mengakses UI port $port selama $secs detik.\n";
     return 1;
 }
@@ -748,6 +800,7 @@ sub do_uideny
     die "Gunakan: csf --uideny IP\n" unless defined $ip;
     die "IP tidak valid: $ip\n" unless valid_ip( $ip );
     run( bin_csf( ), '-tra', $ip ) or die "csf -tra gagal\n";
+    ui_allow_del( $ip );
     print "Izin sementara untuk $ip dicabut (blokir sementara dari LFD, bila ada, tidak disentuh).\n";
     return 1;
 }

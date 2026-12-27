@@ -75,3 +75,14 @@ Port 8666 tertutup untuk semua IP sampai Anda mengizinkan IP tertentu:
 Alamat server diambil dari rute lokal (tanpa menghubungi layanan luar). Jika server berada di belakang NAT, gunakan IP publiknya. Password tersimpan di `/etc/csf/csf.conf` (mode 0600) sehingga `status` hanya berguna bagi root.
 
 Jika `UI_PORT` di server lama masih 6666 (atau port lain yang diblokir peramban), `csf --ui status` memperingatkannya dan `csf --ui on` memindahkannya ke 8666 otomatis (password baru dibuat).
+
+## Dua lapis daftar izin
+
+UI punya dua lapis pembatasan IP, dan keduanya harus mengizinkan IP Anda:
+
+1. **Firewall:** port UI tertutup untuk semua IP kecuali yang diizinkan sementara (`csf -ta`).
+2. **LFD (`UI_ALLOW = "1"`, bawaan):** UI hanya melayani IP yang tercantum di `/etc/csf/ui/ui.allow`. IP lain langsung diputus, dan peramban menampilkan `ERR_CONNECTION_RESET` walaupun firewall terbuka.
+
+`csf --uiallow IP [durasi]` mengisi kedua lapis sekaligus (entri di `ui.allow` ditandai `# csf-id exp=...` dan dibersihkan saat kedaluwarsa atau lewat `csf --uideny IP`). Entri yang Anda tulis sendiri di `ui.allow` tidak diubah. Mulai 16.04+id3; pada versi sebelumnya tambahkan IP secara manual: `echo IP-ANDA >> /etc/csf/ui/ui.allow` (dibaca setiap koneksi, tidak perlu restart).
+
+Bila `ERR_CONNECTION_RESET` tetap muncul, lihat alasannya di `/var/log/lfd.log` (cari baris `[UI] Client IP`).
