@@ -228,6 +228,10 @@ fi
 #   csf.cwp.conf                Control Web Panel
 # #
 
+# CSF-ID: tandai pemasangan baru; pada pembaruan, konfigurasi yang ada tidak diubah
+csfid_fresh_install="no"
+[ -e "/etc/csf/csf.conf" ] || csfid_fresh_install="yes"
+
 if [ "$dr" = "false" ]; then
     run copi --if-missing "csf.generic.conf"        "/etc/csf/csf.conf"
     run chmod 600 "/etc/csf/csf.conf"      # CSF-ID: berisi UI_PASS; hanya root yang boleh membaca
@@ -977,7 +981,7 @@ installer_postinstall()
         return 0
     fi
 
-    if [ -d /proc/sys/net/ipv6 ] && [ -x /sbin/ip6tables -o -x /usr/sbin/ip6tables ]; then
+    if [ "${csfid_fresh_install}" = "yes" ] && [ -d /proc/sys/net/ipv6 ] && [ -x /sbin/ip6tables -o -x /usr/sbin/ip6tables ]; then
         sed -i 's/^IPV6 = "0"/IPV6 = "1"/' /etc/csf/csf.conf
         info "    IPv6 tersedia; IPV6 diaktifkan di csf.conf"
     fi
