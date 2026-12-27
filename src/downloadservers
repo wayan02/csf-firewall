@@ -1,0 +1,4 @@
+# CSF-ID: kosong secara sengaja.
+# CSF tidak mengunduh pembaruan dari server mana pun. Isi file ini dengan
+# satu hostname per baris (harus berawalan raw., download., atau cdn.)
+# hanya bila Anda menjalankan server update sendiri.

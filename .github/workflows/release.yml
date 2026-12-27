@@ -1,0 +1,71 @@
+name: Release
+
+# Jalan saat tag versi di-push, mis.:  git tag v16.04-id1 && git push origin v16.04-id1
+# Tag "v16.04-id1" harus cocok dengan versi paket "16.04+id1" (tanda + tidak valid di nama tag).
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write      # hanya untuk membuat rilis
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tes unit
+        run: prove -I src tests/module_idtools.t
+
+      - name: Bangun paket
+        run: sh packaging/build-deb.sh
+
+      - name: Pastikan tag cocok dengan versi paket
+        run: |
+          deb=$(ls dist/csf-id_*_all.deb)
+          ver=$(dpkg-deb -f "$deb" Version)
+          expected="v$(echo "$ver" | tr '+' '-')"
+          if [ "$expected" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME tidak cocok dengan versi paket $ver (diharapkan $expected)"
+            exit 1
+          fi
+
+      - name: Siapkan berkas rilis
+        run: |
+          cd dist
+          cp csf-id_*_all.deb csf-id_all.deb         # nama tetap untuk tautan /releases/latest/download/
+          sha256sum csf-id_*_all.deb csf-id_all.deb > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Buat rilis GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'EOT'
+          Paket Debian/Ubuntu untuk CSF-ID.
+
+          > **Belum diuji di server sungguhan.** CI hanya memeriksa bahwa modul dapat dimuat,
+          > tes unit lulus, dan paket terbangun. Instalasi, aturan firewall, systemd, dan UI
+          > belum pernah dijalankan di Ubuntu/Debian nyata. Coba di VM dulu, dan buka sesi SSH
+          > kedua sebelum memasang.
+
+          Pasang:
+
+          ```sh
+          wget https://github.com/wayan02/csf-firewall/releases/latest/download/csf-id_all.deb
+          sudo apt install ./csf-id_all.deb
+          ```
+
+          Pemasangan **menonaktifkan UFW** (dengan cadangan di /root) dan memulai CSF dalam mode
+          TESTING. Setelah memastikan SSH masih bisa masuk dari sesi baru: `sudo csf --confirm`.
+
+          Verifikasi: `sha256sum -c --ignore-missing SHA256SUMS`
+
+          Dokumentasi: https://github.com/wayan02/csf-firewall/tree/main/docs-id
+          EOT
+          # rilis lama dengan tag yang sama (mis. saat rilis ulang) dibuang dulu
+          gh release delete "$GITHUB_REF_NAME" --yes 2>/dev/null || true
+          gh release create "$GITHUB_REF_NAME" dist/*.deb dist/SHA256SUMS \
+            --title "CSF-ID $GITHUB_REF_NAME" --notes-file notes.md --verify-tag

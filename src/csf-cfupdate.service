@@ -1,0 +1,9 @@
+[Unit]
+Description=CSF-ID: perbarui daftar IP Cloudflare
+After=network-online.target csf.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Tidak melakukan apa pun bila 'csf --cfonly' tidak aktif.
+ExecStart=/usr/sbin/csf --cfonly update

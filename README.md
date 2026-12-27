@@ -1,0 +1,164 @@
+# CSF-ID
+
+Fork komunitas **ConfigServer Security & Firewall (CSF)** dan **LFD** untuk Ubuntu dan Debian modern, dengan konfigurasi bawaan yang lebih aman, perintah tambahan, dan dokumentasi Bahasa Indonesia.
+
+ConfigServer berhenti beroperasi pada 31 Agustus 2025 dan kodenya dirilis di bawah GPLv3. CSF-ID melanjutkan dari fork [Aetherinox/csf-firewall](https://github.com/Aetherinox/csf-firewall) (rilis 16.04). Terima kasih kepada Jonathan Michaelson, Way to the Web Ltd, Aetherinox, dan seluruh kontributor sebelumnya.
+
+> **Status: belum diuji penuh.** Logika tambahan punya tes unit, dan CI menjalankan kompilasi modul serta tes di Ubuntu 22.04/24.04/26.04 dan Debian 12/13. Tetapi instalasi nyata, aturan iptables, unit systemd, dan UI **belum pernah diuji di server sungguhan**. Coba di VM dulu, jangan langsung di produksi, dan buka sesi SSH kedua sebelum mengubah firewall.
+
+## Yang berbeda dari upstream
+
+- Tidak ada pembaruan otomatis dan tidak ada koneksi ke server update pihak ketiga. Pengecekan lisensi sponsor dan semua tautan/iklan sponsor di UI dihapus.
+- Kunci privat TLS yang ikut di repo upstream dihapus. UI membuat sertifikat unik dan password acak saat diaktifkan.
+- Notifikasi email mati secara bawaan; LFD tetap bekerja. Port masuk bawaan hanya 22, 80, 443.
+- Installer mendeteksi dan menonaktifkan **UFW** (sekarang dan saat boot), dengan cadangan aturan.
+- Port SSH dideteksi otomatis (`sshd_config`, `ssh.socket`) dan dipantau saat berubah.
+- Perintah baru:
+
+| Perintah | Fungsi |
+| --- | --- |
+| `csf --confirm` | Keluar dari mode TESTING |
+| `csf --sshsync [--prune]` | Samakan port SSH firewall dengan sshd |
+| `csf --cfonly on\|off\|update\|status` | 80/443 hanya untuk IP Cloudflare |
+| `csf --vpn openvpn\|wireguard on\|off\|status` | Izinkan lalu lintas VPN |
+| `csf --ui on\|off\|status` | UI web (mati secara bawaan) |
+| `csf --uiallow IP [durasi]` / `--uideny IP` | Izin IP sementara ke UI |
+
+## Fitur tambahan
+
+> Semua fitur di bawah ini baru diuji lewat tes otomatis dan sandbox. **Belum diuji di server Ubuntu/Debian sungguhan.** Coba dulu di server percobaan.
+
+### Mode Cloudflare (`csf --cfonly`)
+
+**Apa itu?** Jika situs Anda berada di belakang Cloudflare (proxy oranye aktif), pengunjung seharusnya hanya mengakses server lewat Cloudflare. Dengan mode ini, port **80 dan 443 hanya bisa dijangkau dari alamat IP Cloudflare**. Siapa pun yang mencoba menembus langsung ke IP server asli (melewati perlindungan WAF/DDoS Cloudflare) akan ditolak firewall.
+
+```bash
+sudo csf --cfonly on       # aktifkan
+sudo csf --cfonly status   # lihat status
+sudo csf --cfonly update   # perbarui daftar IP Cloudflare
+sudo csf --cfonly off      # kembalikan 80/443 terbuka untuk semua
+```
+
+**Cara kerja:**
+
+1. Mengunduh daftar IP resmi dari `https://www.cloudflare.com/ips-v4` dan `ips-v6` (hanya HTTPS). Daftar divalidasi ketat: satu baris yang bukan CIDR membuat seluruh daftar ditolak.
+2. Menghapus 80/443 dari `TCP_IN`/`UDP_IN` (nilai asli disimpan agar bisa dikembalikan).
+3. Menulis aturan izin per rentang IP Cloudflare ke `/etc/csf/csf.allow`, di antara penanda `# BEGIN csf-cfonly` dan `# END csf-cfonly`. Baris IPv6 hanya ditulis jika `IPV6="1"`.
+4. Timer `csf-cfupdate.timer` memperbarui daftar setiap hari, dan tidak melakukan apa pun jika mode ini tidak aktif.
+
+Jika unduhan gagal, daftar cache terakhir (`/var/lib/csf/cloudflare-ips.cache`) dipakai. Jika cache juga tidak ada, tidak ada yang diubah.
+
+**Perhatikan sebelum mengaktifkan:**
+
+- Record DNS harus **diproksikan** (awan oranye). Record "DNS only" akan tidak bisa diakses.
+- Mengakses situs lewat IP server langsung tidak akan berhasil lagi (memang itu tujuannya).
+- Validasi sertifikat Let's Encrypt metode HTTP-01 akan gagal. Gunakan metode DNS-01 atau sertifikat Cloudflare Origin.
+- Layanan lain di port 80/443 (misalnya monitoring dari luar Cloudflare) ikut terblokir.
+- Ini **berbeda** dari `csf --cloudflare`, perintah bawaan upstream untuk integrasi API akun Cloudflare.
+
+### Deteksi otomatis port SSH (`csf --sshsync`)
+
+**Apa itu?** Jika Anda mengganti port SSH (misalnya dari 22 ke 2222) tetapi lupa membukanya di firewall, Anda terkunci dari server sendiri. Fitur ini menyamakan port SSH di firewall dengan port yang benar-benar dipakai sshd.
+
+```bash
+sudo csf --sshsync           # samakan sekarang
+sudo csf --sshsync --prune   # juga tutup port SSH lama (lakukan setelah port baru terbukti bisa dipakai)
+```
+
+**Sumber deteksi:** direktif `Port` di `/etc/ssh/sshd_config` (termasuk `Include` dan `sshd_config.d/`, berhenti di blok `Match`), port yang sedang didengarkan sshd/dropbear (`ss`), dan `ssh.socket` bila SSH memakai socket activation (Ubuntu 22.10+). Jika tidak ada yang terdeteksi, dipakai 22.
+
+**Kapan jalan otomatis** (dua titik):
+
+1. **Saat file konfigurasi SSH disimpan**, lewat `csf-sshsync.path` yang memantau `/etc/ssh/sshd_config`, `sshd_config.d/`, dan drop-in `ssh.socket`. Ini berjalan *sebelum* sshd di-restart, jadi port baru sudah terbuka ketika sshd pindah port.
+2. **Setelah layanan ssh/sshd berhasil start**, lewat drop-in systemd. Ini menangkap kasus restart yang baru berhasil belakangan.
+
+**Pengaman:**
+
+- Hanya **menambah** port ke `TCP_IN`/`TCP6_IN`. Port lama tidak dihapus tanpa `--prune`, sehingga sesi dan cadangan akses Anda tetap aman.
+- Port 22 tidak ditutup oleh `--prune` bila tidak ada port lain yang terdeteksi (22 hanya tebakan).
+- Jika `csf -r` gagal setelah konfigurasi diubah, perintah keluar dengan status gagal dan pesan yang jelas.
+- Bergantung pada systemd. Di sistem tanpa systemd, jalankan `csf --sshsync` manual setelah mengubah port.
+
+> Tetap pegang satu sesi SSH yang sudah terbuka saat mengubah port, dan uji sesi baru sebelum menutup yang lama.
+
+### Mode TESTING dan `csf --confirm`
+
+Setelah dipasang, CSF berjalan dalam mode **TESTING**: firewall otomatis dilepas setiap beberapa menit supaya Anda tidak terkunci bila ada salah konfigurasi. LFD tidak mau start pada mode ini. Setelah yakin SSH dan layanan Anda tetap bisa diakses, jalankan:
+
+```bash
+sudo csf --confirm
+```
+
+Perintah ini menonaktifkan TESTING dan me-restart firewall serta LFD. Jika firewall gagal diterapkan, TESTING dikembalikan ke aktif.
+
+### VPN OpenVPN dan WireGuard (`csf --vpn`)
+
+```bash
+sudo csf --vpn openvpn on        # UDP 1194, subnet 10.8.0.0/24
+sudo csf --vpn wireguard on      # UDP 51820, subnet 10.7.0.0/24
+sudo csf --vpn wireguard on 51821 10.9.0.0/24   # port dan subnet kustom
+sudo csf --vpn wireguard status
+sudo csf --vpn wireguard off
+```
+
+Membuka port VPN, mengizinkan lalu lintas antarmuka `tun+`/`wg+`, menyalakan IP forwarding IPv4, dan memasang NAT (masquerade) lewat blok bertanda di `csfpost.sh`. Aturan ini idempoten. Batasan: hanya NAT IPv4, dan seluruh lalu lintas dari antarmuka VPN diterima, jadi batasi klien VPN dari sisi VPN itu sendiri.
+
+### UI web (mati secara bawaan)
+
+```bash
+sudo csf --ui on                      # buat sertifikat unik + password acak (tampil sekali)
+sudo csf --uiallow 203.0.113.5 2h     # izinkan satu IP selama 2 jam (1m sampai 30d)
+sudo csf --uideny 203.0.113.5         # cabut izin
+sudo csf --ui off                     # matikan; password diacak ulang
+```
+
+UI memakai HTTPS di port 6666 (bukan 443) dan **tertutup untuk semua IP** sampai Anda mengizinkan IP tertentu dengan batas waktu. Aktifkan hanya setelah `csf --confirm`: pada mode TESTING atau saat firewall dihentikan, port UI terbuka untuk umum. UI setara akses root ke firewall, jadi gunakan password yang kuat dan matikan bila tidak dipakai. Detail risiko ada di [docs-id/keamanan.md](docs-id/keamanan.md).
+
+## Pemasangan
+
+Ubuntu 22.04/24.04/26.04 atau Debian 12/13, sebagai root (atau dengan `sudo`):
+
+```sh
+sudo apt-get update
+sudo apt-get install -y git perl iptables ipset iproute2 curl openssl ca-certificates \
+  libwww-perl libio-socket-ssl-perl libio-socket-inet6-perl libnet-libidn-perl libsocket6-perl
+
+git clone https://github.com/wayan02/csf-firewall.git
+cd csf-firewall/src
+sudo sh install.sh
+```
+
+Perhatian: installer **menonaktifkan UFW** (dengan cadangan di `/root/ufw-backup-*.tar.gz`) dan membuka port SSH yang sedang dipakai. Buka sesi SSH kedua sebelum menjalankannya.
+
+### Alternatif: paket `.deb` dari GitHub Release (lewat apt)
+
+```sh
+wget https://github.com/wayan02/csf-firewall/releases/latest/download/csf-id_all.deb
+sudo apt install ./csf-id_all.deb
+```
+
+`apt` memasang dependensi otomatis. Paket menjalankan installer yang sama, jadi UFW juga dinonaktifkan. Verifikasi berkas dengan `SHA256SUMS` di halaman rilis: `sha256sum -c --ignore-missing SHA256SUMS`.
+
+Ini memasang berkas lokal; belum ada repo apt, jadi `apt upgrade` tidak memperbarui paket ini. Untuk memperbarui, unduh rilis baru dan jalankan perintah yang sama. Bangun sendiri dari sumber: `sh packaging/build-deb.sh`.
+
+CSF mulai dalam **mode TESTING** (firewall dilepas otomatis dalam beberapa menit). Setelah memastikan SSH masih bisa masuk dari sesi baru: `sudo csf --confirm`.
+
+## Dokumentasi
+
+Dalam Bahasa Indonesia, di [`docs-id/`](docs-id/index.md): instalasi, panduan perintah, Cloudflare, VPN, UI, dan pemulihan bila terkunci.
+
+README upstream asli disimpan di [`README.upstream.md`](README.upstream.md); beberapa tautan dan perintah di dalamnya merujuk ke proyek upstream, bukan CSF-ID.
+
+## Keterbatasan yang diketahui
+
+- Backend firewall adalah `iptables` (di sistem modern berupa `iptables-nft`). Backend nftables native belum ada.
+- Kode UI web (CGI Perl) belum diaudit keamanannya. Jangan biarkan menyala terus di server publik.
+- Panel hosting (cPanel, DirectAdmin, dan sebagainya) tidak menjadi target dan tidak diuji.
+
+## Kontribusi dan keamanan
+
+Laporkan bug lewat issue. Untuk kerentanan keamanan, jangan buka issue publik; lihat [SECURITY.md](SECURITY.md).
+
+## Lisensi
+
+GNU General Public License v3.0 atau yang lebih baru. Lihat [LICENSE.md](LICENSE.md). Hak cipta asli tetap pada pemegang masing-masing.

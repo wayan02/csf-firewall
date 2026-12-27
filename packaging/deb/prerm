@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+case "$1" in
+    remove)
+        # uninstall.sh menghapus /etc/csf; simpan cadangan dulu.
+        if [ -d /etc/csf ]; then
+            b="/root/csf-etc-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
+            tar -czf "$b" -C / etc/csf 2>/dev/null && chmod 600 "$b" &&
+                echo "csf-id: cadangan konfigurasi: $b"
+        fi
+        if [ -x /usr/local/csf/bin/uninstall.sh ]; then
+            sh /usr/local/csf/bin/uninstall.sh || true
+        fi
+        echo "csf-id: server sekarang TANPA firewall CSF. UFW tidak diaktifkan kembali (sudo ufw enable)."
+        ;;
+esac
+exit 0

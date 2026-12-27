@@ -1,0 +1,8 @@
+[Unit]
+Description=CSF-ID: samakan port SSH firewall dengan sshd
+After=csf.service
+
+[Service]
+Type=oneshot
+# Hanya menambah port. Port lama tidak dihapus (lihat: csf --sshsync --prune).
+ExecStart=/usr/sbin/csf --sshsync

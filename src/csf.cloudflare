@@ -1,0 +1,157 @@
+# #
+#   @app                ConfigServer Security & Firewall (CSF)
+#                       Login Failure Daemon (LFD)
+#   @website            https://configserver.dev
+#   @docs               https://docs.configserver.dev
+#   @download           https://download.configserver.dev
+#   @repo               https://github.com/Aetherinox/csf-firewall
+#   @copyright          Copyright (C) 2025-2026 Aetherinox
+#                       Copyright (C) 2006-2025 Jonathan Michaelson
+#                       Copyright (C) 2006-2025 Way to the Web Ltd.
+#   @license            GPLv3
+#   @updated            12.18.2026
+#   
+#   This program is free software; you can redistribute it and/or modify
+#   it under the terms of the GNU General Public License as published by
+#   the Free Software Foundation; either version 3 of the License, or (at
+#   your option) any later version.
+#   
+#   This program is distributed in the hope that it will be useful, but
+#   WITHOUT ANY WARRANTY; without even the implied warranty of
+#   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+#   General Public License for more details.
+#   
+#   You should have received a copy of the GNU General Public License
+#   along with this program; if not, see <https://www.gnu.org/licenses>.
+# #
+
+# #
+#   ABOUT THIS FILE:
+#   
+#       This file requires that you set the following in csf.conf:
+#           CF_ENABLE = "1"
+#   
+#       When the LFD service bans an attacker's IP on your server,
+#       CSF signs into the Cloudflare account defined in your rules
+#       below.
+#       
+#       CSF adds a rule within your Cloudflare account, blocking the
+#       attacker IP.
+#       
+#       The email address and Cloudflare key defined below are how
+#       CSF logs into the CF account to add the ban rule.
+#   
+#   ----------------------------------------------------------------
+#   WHAT TRIGGERS A CLOUDFLARE BAN:
+#   
+#       -   ModSecurity blocks the IP too many times      (LF_MODSEC)
+#   
+#       -   CXS caught the IP uploading malware           (LF_CXS)
+#   
+#       -   You create a custom rule in regex.custom.pm, in which the
+#           last return value is "1".
+#               Last Value:     1 = ban user on Server + Cloudflare
+#                               0 = ban user on Server only
+#   
+#       -   Manually ban a user using the CSF command:
+#               csf --cloudflare tempadd deny <ip> <domain>
+#           Eg: csf --cloudflare tempadd deny 172.0.2.1 configserver.dev
+#   
+#   ----------------------------------------------------------------
+#   WHAT DOES NOT TRIGGER A CLOUDFLARE BAN:
+#   
+#       The following are NOT detected as Cloudflare bans; and are
+#       only banned on the server using iptables:
+#           -   Failed SSH
+#           -   FTP
+#           -   Email
+#           -   cPanel / Webmin logins
+#           -   IPs are only banned on this server
+#   
+#   NOTES:
+#       -   Cloudflare bans a user until the value for 'CF_TEMP' in
+#           seconds.
+#               You can edit 'CF_TEMP' within /etc/csf/csf.conf.
+#       -   After 'CF_TEMP' time expires, ban is auto removed from 
+#           Cloudflare.
+# #
+
+# #
+#   RULE OPTIONS:
+#   
+#   The following options can be added to your Cloudflare rules:
+#   
+#   DOMAIN:     Add "any" in place of a domain name to use that user's
+#               Cloudflare account for every domain on this server.
+#   
+#   USER:       A name you choose to label this Cloudflare account as.
+#               Name shows up in lfd.log:
+#                   eg: "CloudFlare: block ip 1.2.3.4 (myname)".
+#   
+#               Does not have to be a Linux account.
+#   
+#               Use the same name on every line for the same Cloudflare
+#               account. Use a different name for each different account.
+#               Reusing one name for two different Cloudflare accounts
+#               can send bans to the wrong Cloudflare account.
+#   
+#               It can also be used in place of a domain in CSF commands:
+#                   eg:     csf --cloudflare list all myname
+#   
+#   CFACCOUNT:  Your CloudFlare account user (email address)
+#   
+#   CFAPIKEY:   Your Cloudflare account Client API Key.
+#               Generate one by signing into Cloudflare and going to:
+#                   https://dash.cloudflare.com/profile/api-keys
+#   
+#                   Click "Global API Key"
+#   
+#   DISABLE:    (cPanel only; needs CF_CPANEL = "1")
+#               Stop using a cPanel user's Cloudflare account, which CSF
+#               otherwise reads from their cPanel Cloudflare plugin.
+#               To disable an entire rule / line, add '#' in front of it.
+#                   eg:     DISABLE:bob
+#   
+#   ANY:        (cPanel only; needs CF_CPANEL = "1")
+#               Use a cPanel user's Cloudflare account for every domain on
+#               this server. Same as DOMAIN:any, but the email and key come
+#               from that user's cPanel Cloudflare plugin, so you don't
+#               type them here.
+#                   eg:     ANY:alice
+# #
+
+# #
+#   (Catch-all) Use one Cloudflare account for every domain on this server:
+# #
+#   DOMAIN:any:USER:myuser:CFACCOUNT:sales@hostsdomain.com:CFAPIKEY:12345abcdef6789
+
+# #
+#   Use a Cloudflare account for one specific domain (and all subdomains):
+# #
+#   DOMAIN:domain.com:USER:myuser:CFACCOUNT:sales@domain.com:CFAPIKEY:12345abcdef6789
+
+# #
+#   Use a different Cloudflare account for a different domain than the one above.
+# #
+#   DOMAIN:domain2.com:USER:myuser:CFACCOUNT:myuser@hotmail.com:CFAPIKEY:12345abcdef6789
+
+# #
+#   Disable CloudFlare cPanel user mycpanel from this feature:
+# #
+#   DISABLE:mycpanel
+
+# #
+#   (cPanel Only) Use cPanel user alice's credentials for every domain
+# #
+#   ANY:alice
+
+# #
+#   (cPanel Only) Don't use cPanel user bob's Cloudflare credentials
+# #
+#   DISABLE:bob
+
+# #
+#   User Rules
+#   
+#   Add custom rules below
+# #
