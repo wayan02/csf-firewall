@@ -20,6 +20,8 @@ is( $I->can('compare_versions')->( 'v16.04-id1', '16.04+id2' ), -1, 'lebih lama'
 is( $I->can('compare_versions')->( 'v16.10-id1', '16.4+id9' ), 1, 'komponen dibandingkan sebagai angka' );
 is( $I->can('compare_versions')->( 'v17.0-id1', '16.99+id9' ), 1, 'mayor lebih tinggi menang' );
 is( $I->can('compare_versions')->( 'latest', '16.04+id1' ), undef, 'format tidak dikenal' );
+is( $I->can('compare_versions')->( 'v16.04-id1', '16.04' ), 1, 'versi lama tanpa +idN dianggap revisi 0' );
+is( $I->can('compare_versions')->( 'v16.05-id1', '16.04+id9' ), 1, 'versi dasar lebih tinggi menang atas revisi' );
 is( $I->can('compare_versions')->( 'v16.04-id1', '(tidak diketahui)' ), undef, 'versi terpasang tak dikenal' );
 
 # --- lingkungan palsu -------------------------------------------------------------
@@ -70,6 +72,7 @@ $ENV{CSFID_APTGET}       = "$d/apt-get";
 $ENV{CSFID_SYSTEMCTL}    = "$d/systemctl";
 $ENV{CSFID_CSF}          = "$d/csf";
 $ENV{CSFID_VERSION}      = "$d/conf/version.txt";
+$ENV{CSFID_IDVERSION}    = "$d/conf/csfid-version.txt";
 $ENV{CSFID_CONFDIR}      = "$d/conf";
 $ENV{CSFID_BACKUPDIR}    = "$d/bk";
 $ENV{CSFID_STATE}        = "$d/state";
@@ -91,6 +94,17 @@ sub run_update
 }
 sub logtxt { get( "$d/log" ) }
 sub reset_log { unlink "$d/log" }
+
+# --- pemasangan lama: hanya version.txt "16.04" (tanpa csfid-version.txt) ---------------------
+put( "$d/conf/version.txt", "16.04\n" );
+write_api( 'v16.04-id1' );
+{
+    my ( $o, $e ) = run_update( '--check' );
+    is( $e, '', 'check pada pemasangan lama tanpa galat' ) or diag( $e );
+    like( $o, qr/Versi terpasang : 16\.04\n/, 'versi lama tampil apa adanya' );
+    like( $o, qr/lebih baru/, 'pemasangan lama ditawari pembaruan' );
+}
+put( "$d/conf/version.txt", "16.04+id1\n" );
 
 # --- --check: tidak mengubah apa pun --------------------------------------------
 write_api( 'v16.04-id2' );

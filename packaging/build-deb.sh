@@ -8,7 +8,8 @@ cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 
 UPSTREAM_VER=$(grep -v '^[[:space:]]*$' src/version.txt | head -n1 | tr -d '[:space:]')
-PKG_REVISION=${PKG_REVISION:-1}
+# revisi CSF-ID dibaca dari src/csfid-revision.txt (satu sumber kebenaran, ikut terpasang ke server)
+PKG_REVISION=${PKG_REVISION:-$(grep -v '^[[:space:]]*$' src/csfid-revision.txt | head -n1 | tr -d '[:space:]')}
 VERSION="${UPSTREAM_VER}+id${PKG_REVISION}"
 MAINTAINER=${MAINTAINER:-wayan02 <admin@wayan.web.id>}
 OUT="dist/csf-id_${VERSION}_all.deb"

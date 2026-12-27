@@ -442,6 +442,14 @@ if [ "$dr" = "false" ]; then
     run copi "downloadservers"          "/etc/csf/"
     run copi "install.txt"              "/etc/csf/"
     run copi "version.txt"              "/etc/csf/"
+
+    # CSF-ID: catat versi lengkap (mis. 16.04+id2) agar 'csf --update' bisa membandingkan versi
+    if [ -r "csfid-revision.txt" ] && [ "$dr" = "false" ]; then
+        csfid_base=$(grep -v '^[[:space:]]*$' version.txt | head -n1 | tr -d '[:space:]')
+        csfid_rev=$(grep -v '^[[:space:]]*$' csfid-revision.txt | head -n1 | tr -d '[:space:]')
+        printf '%s+id%s\n' "${csfid_base}" "${csfid_rev}" > /etc/csf/csfid-version.txt
+        chmod 644 /etc/csf/csfid-version.txt
+    fi
     run copi "license.txt"              "/etc/csf/"
     run copi "csf.div"                  "/usr/local/csf/lib/"
     run copi "csfajaxtail.js"           "/usr/local/csf/lib/"

@@ -861,17 +861,19 @@ sub do_vpn
 # #
 
 sub path_version  { $ENV{CSFID_VERSION}  || '/etc/csf/version.txt' }
+sub path_idversion { $ENV{CSFID_IDVERSION} || '/etc/csf/csfid-version.txt' }
 sub update_api    { $ENV{CSFID_UPDATE_API} || 'https://api.github.com/repos/wayan02/csf-firewall/releases/latest' }
 sub update_prefix { $ENV{CSFID_UPDATE_PREFIX} || 'https://github.com/wayan02/csf-firewall/releases/download/' }
 
-# "16.04+id2" atau "v16.04-id2" -> ( [16,4], 2 ); undef bila format tidak dikenal
+# "16.04+id2" atau "v16.04-id2" -> ( [16,4], 2 ). Versi tanpa "+idN" (mis. "16.04", pemasangan
+# sebelum catatan revisi ada) dianggap revisi 0. undef bila format tidak dikenal.
 sub parse_version
 {
     my ( $v ) = @_;
     return ( ) unless defined $v;
     $v =~ s/\Av//;
-    return ( ) unless $v =~ /\A(\d+(?:\.\d+)*)[+-]id(\d+)\z/;
-    return ( [ split /\./, $1 ], $2 + 0 );
+    return ( ) unless $v =~ /\A(\d+(?:\.\d+)*)(?:[+-]id(\d+))?\z/;
+    return ( [ split /\./, $1 ], ( $2 // 0 ) + 0 );
 }
 
 # -1, 0, 1 seperti <=>; undef bila salah satu tidak bisa dibaca
@@ -891,10 +893,13 @@ sub compare_versions
 
 sub current_version
 {
-    for my $l ( slurp_lines( path_version( ) ) )
+    for my $f ( path_idversion( ), path_version( ) )
     {
-        $l =~ s/^\s+|\s+$//g;
-        return $l if length $l;
+        for my $l ( slurp_lines( $f ) )
+        {
+            $l =~ s/^\s+|\s+$//g;
+            return $l if length $l;
+        }
     }
     return undef;
 }
