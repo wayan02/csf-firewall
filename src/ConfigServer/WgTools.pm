@@ -256,6 +256,16 @@ sub apply_live
 
 sub systemctl { return system( bin_sysctl( ), @_ ) == 0 ? 1 : 0 }
 
+# Jalankan 'csf ...' sebagai proses anak. Kunci CSF-ID sudah dipegang proses ini; anak yang
+# memintanya lagi (csf --vpn memakai take_lock) akan menunggu selamanya (deadlock). Beri tahu
+# anak lewat CSFID_NOLOCK bahwa pemanggilnya sudah memegang kunci.
+sub run_csf
+{
+    my ( @args ) = @_;
+    local $ENV{CSFID_NOLOCK} = 1;
+    return ConfigServer::IdTools::run( ConfigServer::IdTools::bin_csf( ), @args );
+}
+
 # #
 #   Titik akhir (alamat publik server) untuk file klien
 # #
@@ -353,7 +363,7 @@ sub do_install
     umask( $old );
 
     # Firewall: port UDP, NAT, forwarding. Dilakukan sebelum antarmuka naik.
-    ConfigServer::IdTools::run( ConfigServer::IdTools::bin_csf( ), '--vpn', 'wireguard', 'on', $port, "$net/$pf" )
+    run_csf( '--vpn', 'wireguard', 'on', $port, "$net/$pf" )
         or die "csf --vpn wireguard on gagal; WireGuard belum dijalankan.\n";
 
     systemctl( 'enable', '--now', unit( ) ) or die "Gagal menjalankan " . unit( ) . " (lihat: systemctl status " . unit( ) . ")\n";
@@ -518,7 +528,7 @@ sub do_uninstall
     $ok or die "Gagal membuat cadangan; tidak ada yang dihapus.\n";
 
     systemctl( 'disable', '--now', unit( ) );
-    ConfigServer::IdTools::run( ConfigServer::IdTools::bin_csf( ), '--vpn', 'wireguard', 'off' )
+    run_csf( '--vpn', 'wireguard', 'off' )
         or print STDERR "Peringatan: csf --vpn wireguard off gagal\n";
     unlink conf_file( ), meta_file( );
     for my $f ( glob( client_dir( ) . '/*.conf' ) ) { unlink $f }

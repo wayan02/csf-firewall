@@ -35,7 +35,13 @@ case "$1" in
 esac
 SH
 put( "$d/bin/qrencode", "#!/bin/sh\necho QR-OUTPUT\n", 0755 );
-put( "$d/bin/csf", "#!/bin/sh\necho \"csf \$*\" >> \"\$FAKE/log\"\n", 0755 );
+# csf palsu meminta kunci CSF-ID seperti csf --vpn yang asli. Bila pemanggil memegang kunci dan
+# tidak memberi tahu anaknya, take_lock menunggu selamanya (deadlock): terdeteksi lewat timeout.
+put( "$d/bin/csf", <<'SH', 0755 );
+#!/bin/sh
+echo "csf $*" >> "$FAKE/log"
+timeout 5 perl -I src -MConfigServer::IdTools -e 'ConfigServer::IdTools::take_lock( ); 1' || echo "LOCK-DEADLOCK" >> "$FAKE/log"
+SH
 
 $ENV{FAKE}            = $d;
 $ENV{CSFID_WGDIR}     = "$d/wg";
@@ -104,6 +110,7 @@ is( $W->can('next_free_ip')->( '10.7.0.0/29', '10.7.0.1/29', map { "10.7.0.$_/32
     like( get( "$d/wg/wg0.conf" ), qr/Address = 10\.7\.0\.1\/24/, 'alamat server' );
     like( get( "$d/wg/wg0.conf" ), qr/PrivateKey = [A-Za-z0-9]{43}=/, 'kunci privat server' );
     like( get( "$d/log" ), qr/csf --vpn wireguard on 51821 10\.7\.0\.0\/24/, 'firewall diaktifkan lewat csf --vpn' );
+    unlike( get( "$d/log" ), qr/LOCK-DEADLOCK/, 'install: csf --vpn tidak deadlock pada kunci CSF-ID' );
     like( get( "$d/log" ), qr/systemctl enable --now wg-quick\@wg0/, 'layanan diaktifkan' );
 
     ( $o, $e ) = cap( sub { $W->can('do_install')->( '--endpoint', 'vpn.example.com' ) } );
@@ -203,6 +210,7 @@ my $cfile;
     my @bk = glob( "$d/wireguard-backup-*.tar.gz" );
     is( scalar @bk, 1, 'cadangan dibuat' );
     like( get( "$d/log" ), qr/csf --vpn wireguard off/, 'aturan firewall dicabut' );
+    unlike( get( "$d/log" ), qr/LOCK-DEADLOCK/, 'uninstall: csf --vpn tidak deadlock pada kunci CSF-ID' );
     ( $o, $e ) = cap( sub { $W->can('do_add')->( 'x' ) } );
     like( $e, qr/belum dipasang/, 'add setelah uninstall ditolak' );
 }
