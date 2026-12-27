@@ -172,6 +172,57 @@ Ini memasang berkas lokal; belum ada repo apt, jadi `apt upgrade` tidak memperba
 
 CSF mulai dalam **mode TESTING** (firewall dilepas otomatis dalam beberapa menit). Setelah memastikan SSH masih bisa masuk dari sesi baru: `sudo csf --confirm`.
 
+## Memperbarui
+
+Pembaruan **tidak mengubah konfigurasi Anda**: installer hanya menyalin file konfigurasi yang belum ada (`/etc/csf/csf.conf`, `csf.allow`, `csf.deny`, dan lainnya tidak ditimpa), sedangkan kode di `/usr/sbin` dan `/usr/local/csf/lib` diganti. Tidak ada pembaruan otomatis: Anda yang memutuskan kapan memperbarui. Baca catatan rilis atau [CHANGELOG-ID.md](CHANGELOG-ID.md) dulu.
+
+Jalankan langkah ini satu per satu, dan **biarkan satu sesi SSH tetap terbuka** sampai selesai.
+
+```sh
+# 1. Cadangkan konfigurasi (jangan dilewati; hanya beberapa detik)
+sudo cp -a /etc/csf /root/csf-backup-$(date +%F-%H%M)
+
+# 2. Unduh rilis terbaru dan periksa checksum-nya
+cd "$(mktemp -d)"
+wget https://github.com/wayan02/csf-firewall/releases/latest/download/csf-id_all.deb
+wget https://github.com/wayan02/csf-firewall/releases/latest/download/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS      # harus menampilkan: csf-id_all.deb: OK
+
+# 3. Pasang di atas versi lama
+sudo apt install ./csf-id_all.deb
+
+# 4. Terapkan kode baru
+sudo csf -r && sudo systemctl restart lfd
+
+# 5. Pastikan semuanya sehat
+csf --version
+sudo csf --sshsync                            # port SSH tetap terbuka (hanya menambah, tidak menghapus)
+sudo csf --ui status                          # bila UI aktif; ikuti peringatannya, mis. port yang diblokir peramban
+```
+
+Buka **sesi SSH baru** dan pastikan Anda masih bisa masuk sebelum menutup sesi lama.
+
+Jika dipasang dari sumber (`git clone`), ganti langkah 2-3 dengan:
+
+```sh
+cd csf-firewall && git pull && cd src && sudo sh install.sh
+```
+
+Pengecualian yang perlu diketahui:
+- Nilai bawaan baru **tidak** otomatis menggantikan nilai yang sudah ada di `csf.conf`. Contohnya, server yang masih memakai `UI_PORT = "6666"` (diblokir Chrome/Firefox) perlu menjalankan `sudo csf --ui on` sekali; ini memindahkan port ke 8666 dan membuat password UI baru.
+- Mode `TESTING` tidak berubah. Bila sudah `csf --confirm`, tetap permanen.
+- `apt upgrade` tidak memperbarui paket ini karena belum ada repo apt.
+
+**Mengembalikan bila ada masalah:**
+
+```sh
+sudo systemctl stop lfd
+sudo rm -rf /etc/csf && sudo cp -a /root/csf-backup-TANGGAL /etc/csf    # sesuaikan nama folder cadangan
+sudo csf -r && sudo systemctl start lfd
+```
+
+Untuk kembali ke versi kode sebelumnya, pasang `.deb` rilis lama dari halaman Releases dengan `sudo apt install --allow-downgrades ./csf-id_all.deb`.
+
 ## Dokumentasi
 
 Dalam Bahasa Indonesia, di [`docs-id/`](docs-id/index.md): instalasi, panduan perintah, Cloudflare, VPN, UI, dan pemulihan bila terkunci.
