@@ -579,7 +579,7 @@ sub ui_make_cert
     my ( $crt, $key ) = ( "$d/server.crt", "$d/server.key" );
     -d $d or mkdir( $d, 0700 ) or die "tidak bisa membuat $d: $!\n";
     my $old = umask( 0077 );
-    my $ok  = run( '/usr/bin/openssl', 'req', '-x509', '-nodes', '-newkey', 'rsa:3072', '-days', '825',
+    my $ok  = run( ( $ENV{CSFID_OPENSSL} || '/usr/bin/openssl' ), 'req', '-x509', '-nodes', '-newkey', 'rsa:3072', '-days', '825',
                    '-subj', '/CN=csf-ui', '-keyout', $key, '-out', $crt );
     umask( $old );
     die "openssl gagal membuat sertifikat UI\n" unless $ok;
@@ -588,11 +588,62 @@ sub ui_make_cert
     return 1;
 }
 
-sub restart_lfd { return run( '/usr/bin/systemctl', 'restart', 'lfd' ) }
+sub restart_lfd { return run( ( $ENV{CSFID_SYSTEMCTL} || '/usr/bin/systemctl' ), 'restart', 'lfd' ) }
 sub restart_lfd_best_effort
 {
     restart_lfd( ) or print STDERR "Peringatan: lfd gagal direstart (normal bila mode TESTING masih aktif)\n";
     return 1;
+}
+
+# Port yang DIBLOKIR peramban (Chrome/Firefox: ERR_UNSAFE_PORT). UI di port ini tidak bisa dibuka.
+my %UNSAFE_PORT = map { $_ => 1 } (
+    1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104,
+    109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515,
+    526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049,
+    3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080 );
+
+use constant UI_DEFAULT_PORT => 8666;
+
+sub unsafe_port { my ( $p ) = @_; return ( defined $p and $UNSAFE_PORT{$p} ) ? 1 : 0 }
+
+# Alamat server untuk URL: dari rute lokal (tanpa menghubungi layanan luar).
+sub server_ip
+{
+    return $ENV{CSFID_SERVERIP} if defined $ENV{CSFID_SERVERIP};
+    for my $ip ( '/sbin/ip', '/usr/sbin/ip', '/usr/bin/ip' )
+    {
+        next unless -x $ip;
+        open( my $fh, '-|', $ip, '-4', 'route', 'get', '1.1.1.1' ) or next;
+        local $/;
+        my $o = <$fh>;
+        close $fh;
+        return $1 if defined $o and $o =~ /\bsrc\s+(\d+\.\d+\.\d+\.\d+)/;
+    }
+    return undef;
+}
+
+# IP klien SSH yang sedang dipakai (bila ada), untuk contoh perintah --uiallow.
+sub ssh_client_ip
+{
+    my $c = $ENV{SSH_CLIENT} // $ENV{SSH_CONNECTION} // '';
+    my ( $ip ) = split ' ', $c;
+    return ( defined $ip and valid_ip( $ip ) ) ? $ip : undef;
+}
+
+# Cetak alamat dan kredensial UI. Dipakai saat 'on' dan 'status'.
+sub print_ui_access
+{
+    my ( $port ) = @_;
+    my $ip = server_ip( );
+    print "  URL      : https://" . ( $ip // 'IP-SERVER' ) . ":$port/\n";
+    print "  Pengguna : " . ( conf_get( 'UI_USER' ) // '' ) . "\n";
+    print "  Password : " . ( conf_get( 'UI_PASS' ) // '' ) . "\n";
+    print "  (IP $ip tampak privat; bila server di belakang NAT, pakai IP publik Anda.)\n"
+        if defined $ip and $ip =~ /\A(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/;
+    print "  Sertifikat self-signed: peramban akan memberi peringatan; itu wajar.\n";
+    my $me = ssh_client_ip( ) // 'IP-ANDA';
+    print "Port $port tertutup untuk semua IP sampai Anda mengizinkan IP tertentu:\n";
+    print "  csf --uiallow $me 1h\n";
 }
 
 sub do_ui
@@ -600,13 +651,23 @@ sub do_ui
     take_lock( );
     my ( $action ) = @_;
     $action //= 'status';
-    my $port = conf_get( 'UI_PORT' ) || 6666;
+    my $port = conf_get( 'UI_PORT' ) || UI_DEFAULT_PORT;
 
     if ( $action eq 'status' )
     {
         my $on = conf_get( 'UI' );
-        print( ( $on and $on eq '1' ) ? "UI: AKTIF di port $port (HTTPS)\n" : "UI: nonaktif\n" );
-        print "Akses hanya untuk IP yang diizinkan: csf --uiallow IP [durasi]\n";
+        if ( $on and $on eq '1' )
+        {
+            print "UI: AKTIF di port $port (HTTPS)\n";
+            print "PERINGATAN: port $port diblokir oleh Chrome/Firefox (ERR_UNSAFE_PORT); UI tidak bisa dibuka di peramban.\n"
+                . "            Jalankan 'csf --ui on' untuk memindahkannya ke port " . UI_DEFAULT_PORT . ".\n"
+                if unsafe_port( $port );
+            print_ui_access( $port );
+        }
+        else
+        {
+            print "UI: nonaktif. Aktifkan dengan: csf --ui on\n";
+        }
         return 1;
     }
 
@@ -614,6 +675,12 @@ sub do_ui
     {
         my $user = 'csfadmin';
         my $pass = random_password( 24 );
+        if ( unsafe_port( $port ) )
+        {
+            print "Port UI $port diblokir peramban (ERR_UNSAFE_PORT); dipindahkan ke " . UI_DEFAULT_PORT . ".\n";
+            $port = UI_DEFAULT_PORT;
+            conf_set( 'UI_PORT', $port );
+        }
         ui_make_cert( );                       # kunci unik per server, bukan kunci bawaan repo
         conf_set( 'UI_USER', $user );
         conf_set( 'UI_PASS', $pass );
@@ -625,11 +692,9 @@ sub do_ui
             my $cur = conf_get( $k );
             conf_set( $k, list_del( $cur, $port ) ) if defined $cur and list_has( $cur, $port );
         }
-        print "UI diaktifkan di port $port (HTTPS).\n";
-        print "  Pengguna : $user\n";
-        print "  Password : $pass\n";
-        print "Password hanya ditampilkan sekali. Catat sekarang.\n";
-        print "Port UI masih tertutup. Izinkan IP Anda: csf --uiallow IP-ANDA 1h\n";
+        print "UI diaktifkan (HTTPS).\n";
+        print_ui_access( $port );
+        print "Lihat lagi kapan saja: csf --ui status\n";
         my $t = conf_get( 'TESTING' );
         print "PERINGATAN: mode TESTING aktif; firewall dilepas berkala sehingga UI terbuka untuk semua.\n"
             . "            Jalankan 'csf --confirm' dulu, atau matikan UI sampai itu.\n"
@@ -661,7 +726,7 @@ sub do_uiallow
     my $secs = parse_duration( $dur ) // die "Durasi tidak valid: $dur (pakai 1m sampai 30d, mis. 30m, 2h, 1d)\n";
     my $on   = conf_get( 'UI' );
     die "UI belum aktif. Jalankan: csf --ui on\n" unless $on and $on eq '1';
-    my $port = conf_get( 'UI_PORT' ) || 6666;
+    my $port = conf_get( 'UI_PORT' ) || UI_DEFAULT_PORT;
     run( bin_csf( ), '-ta', $ip, $secs, '-p', $port, '-d', 'in', 'csf-ui' )
         or die "csf -ta gagal\n";
     print "IP $ip boleh mengakses UI port $port selama $secs detik.\n";

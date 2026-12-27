@@ -219,6 +219,72 @@ unlike( get( "$d/sysctl.conf" ), qr/ipv6/, 'forwarding IPv6 tidak dinyalakan' );
 like( get( "$d/sysctl.conf" ), qr/net\.ipv4\.ip_forward = 1/, 'forwarding IPv4 dinyalakan' );
 is( system( 'bash', '-n', "$d/csfpost.sh" ), 0, 'csfpost.sh hasil generate lolos bash -n' );
 
+
+# --- UI: port aman, kredensial tampil saat on dan status ------------------
+{
+    ok( ConfigServer::IdTools::unsafe_port( 6666 ), '6666 dikenali sebagai port yang diblokir peramban' );
+    ok( ConfigServer::IdTools::unsafe_port( 6669 ), '6669 diblokir' );
+    ok( !ConfigServer::IdTools::unsafe_port( 8666 ), '8666 aman' );
+    ok( !ConfigServer::IdTools::unsafe_port( 8443 ), '8443 aman' );
+
+    my $u = tempdir( CLEANUP => 1 );
+    put( "$u/ssl.sh", "#!/bin/sh\nwhile [ \$# -gt 0 ]; do case \"\$1\" in -keyout) k=\$2;; -out) c=\$2;; esac; shift; done\necho k > \"\$k\"; echo c > \"\$c\"\n", 0755 );
+    put( "$u/systemctl", "#!/bin/sh\nexit 0\n" );
+    chmod 0755, "$u/ssl.sh", "$u/systemctl";
+    put( "$u/csf.conf", qq{UI = "0"\nUI_PORT = "6666"\nUI_USER = ""\nUI_PASS = ""\nTCP_IN = "22,80,8666"\nTCP6_IN = "22"\nTESTING = "0"\n} );
+    local $ENV{CSFID_CONF}      = "$u/csf.conf";
+    local $ENV{CSFID_UIDIR}     = "$u/ui";
+    local $ENV{CSFID_OPENSSL}   = "$u/ssl.sh";
+    local $ENV{CSFID_SYSTEMCTL} = "$u/systemctl";
+    local $ENV{CSFID_CSF}       = '/bin/true';
+    local $ENV{CSFID_SERVERIP}  = '203.0.113.9';
+    local $ENV{SSH_CLIENT}      = '198.51.100.4 51000 22';
+    local $ENV{CSFID_NOLOCK}    = 1;
+
+    sub ui_run
+    {
+        my ( @a ) = @_;
+        my $f = "$u/out.txt";
+        open( my $save, '>&', \*STDOUT );
+        open( STDOUT, '>', $f ) or die;
+        my $r = eval { ConfigServer::IdTools::do_ui( @a ) };
+        my $e = $@;
+        close STDOUT; open( STDOUT, '>&', $save );
+        return ( get( $f ), $e );
+    }
+
+    my ( $o, $e ) = ui_run( 'status' );
+    like( $o, qr/nonaktif/, 'status: UI mati' );
+
+    ( $o, $e ) = ui_run( 'on' );
+    is( $e, '', 'ui on tanpa galat' ) or diag( $e );
+    is( ConfigServer::IdTools::conf_get( 'UI_PORT' ), '8666', 'port yang diblokir peramban dipindah ke 8666' );
+    like( $o, qr/dipindahkan ke 8666/, 'pengguna diberi tahu port dipindah' );
+    like( $o, qr{URL\s+: https://203\.0\.113\.9:8666/}, 'URL lengkap ditampilkan' );
+    like( $o, qr/Pengguna : csfadmin/, 'pengguna ditampilkan' );
+    my $pw = ConfigServer::IdTools::conf_get( 'UI_PASS' );
+    is( length $pw, 24, 'password acak 24 karakter tersimpan' );
+    like( $o, qr/Password : \Q$pw\E/, 'password ditampilkan saat on' );
+    like( $o, qr/csf --uiallow 198\.51\.100\.4 1h/, 'contoh uiallow memakai IP klien SSH' );
+    unlike( ConfigServer::IdTools::conf_get( 'TCP_IN' ), qr/8666/, 'port UI dikeluarkan dari TCP_IN' );
+
+    ( $o, $e ) = ui_run( 'status' );
+    like( $o, qr/AKTIF di port 8666/, 'status: aktif' );
+    like( $o, qr{https://203\.0\.113\.9:8666/}, 'status menampilkan URL' );
+    like( $o, qr/Password : \Q$pw\E/, 'status menampilkan password' );
+    unlike( $o, qr/PERINGATAN: port/, 'tidak ada peringatan port' );
+
+    ConfigServer::IdTools::conf_set( 'UI_PORT', '6666' );
+    ( $o, $e ) = ui_run( 'status' );
+    like( $o, qr/ERR_UNSAFE_PORT/, 'status memperingatkan port yang diblokir peramban' );
+
+    ( $o, $e ) = ui_run( 'off' );
+    ok( ConfigServer::IdTools::conf_get( 'UI_PASS' ) ne $pw, 'off mengacak password' );
+    ( $o, $e ) = ui_run( 'status' );
+    like( $o, qr/nonaktif/, 'status setelah off' );
+    unlike( $o, qr/Password/, 'status nonaktif tidak menampilkan password' );
+}
+
 # --- password acak ---------------------------------------------------
 my $p1 = ConfigServer::IdTools::random_password( 24 );
 my $p2 = ConfigServer::IdTools::random_password( 24 );

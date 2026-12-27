@@ -38,7 +38,7 @@ Sesuaikan port dan subnet dengan konfigurasi VPN Anda, misalnya `csf --vpn wireg
 `csf --vpn wireguard` hanya mengatur firewall. Untuk memasang dan mengelola servernya (kunci, pengguna, layanan) gunakan `csf-wg`:
 
 ```bash
-sudo csf-wg install --endpoint vpn.contoh.com [--port 51820] [--subnet 10.7.0.0/24] [--dns 1.1.1.1]
+sudo csf-wg install [--endpoint IP|DOMAIN] [--port 51820] [--subnet 10.7.0.0/24] [--dns 1.1.1.1]
 sudo csf-wg add NAMA [--split]
 sudo csf-wg del NAMA
 sudo csf-wg list
@@ -47,6 +47,7 @@ sudo csf-wg start | stop | restart | status
 sudo csf-wg uninstall --yes
 ```
 
+- `--endpoint` tidak wajib: bila dikosongkan, IP VPS dideteksi otomatis dari rute lokal. Isi hanya bila server di belakang NAT atau ingin memakai domain.
 - Nama pengguna: huruf, angka, `_`, `-`, maksimal 32 karakter.
 - Konfigurasi server: `/etc/wireguard/wg0.conf` (0600). Setiap pengguna ditandai `# csf-wg peer: NAMA`; jangan hapus penanda itu dan jangan mengubah blok peer dengan tangan.
 - File klien: `/etc/wireguard/csf-wg-clients/NAMA.conf` (0600, berisi kunci privat klien). Kunci privat klien tidak pernah ditulis ke konfigurasi server.

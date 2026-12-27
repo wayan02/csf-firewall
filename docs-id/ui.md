@@ -1,6 +1,6 @@
 # UI web
 
-UI web CSF **mati secara bawaan**. UI berjalan lewat LFD di port sendiri (bawaan **6666**, HTTPS), bukan 443.
+UI web CSF **mati secara bawaan**. UI berjalan lewat LFD di port sendiri (bawaan **8666**, HTTPS; port 6666 sengaja dihindari karena diblokir Chrome/Firefox dengan galat `ERR_UNSAFE_PORT`), bukan 443.
 
 > Kode UI (CGI Perl) belum diaudit di CSF-ID. Selama itu, aktifkan hanya bila perlu, dan matikan setelah selesai.
 
@@ -23,7 +23,7 @@ sudo csf --uiallow 203.0.113.10 30m    # 30 menit
 sudo csf --uiallow 203.0.113.10 1d     # 1 hari (maksimum 30 hari)
 ```
 
-Lalu buka `https://IP-SERVER:6666`. Peramban akan memperingatkan sertifikat self-signed; itu wajar.
+Lalu buka `https://IP-SERVER:8666`. Peramban akan memperingatkan sertifikat self-signed; itu wajar.
 
 Izin bersifat **sementara** dan berakhir otomatis. Untuk mencabut lebih awal:
 
@@ -55,6 +55,23 @@ UI dinonaktifkan, password diganti dengan nilai acak baru, dan tetap mati setela
 - **Port UI hanya tertutup selama firewall aktif.** Saat mode TESTING (firewall dilepas berkala) atau setelah `csf -f`, UI terdengar di semua interface sampai firewall dinyalakan lagi. Jalankan `csf --confirm` sebelum mengaktifkan UI.
 - Sertifikat dibuat berlaku 825 hari. Jika kedaluwarsa, jalankan `csf --ui on` lagi (membuat sertifikat dan password baru).
 
-- Whitelist IP kurang aman bila IP Anda dinamis atau dipakai bersama banyak orang (misalnya NAT operator seluler). VPN atau SSH tunnel (`ssh -L 6666:127.0.0.1:6666 server`) lebih kuat, tetapi tidak wajib.
+- Whitelist IP kurang aman bila IP Anda dinamis atau dipakai bersama banyak orang (misalnya NAT operator seluler). VPN atau SSH tunnel (`ssh -L 8666:127.0.0.1:8666 server`) lebih kuat, tetapi tidak wajib.
 - Jangan biarkan UI menyala terus-menerus di server publik.
 - Semua yang bisa dilakukan lewat UI bisa dilakukan lewat CLI; UI hanya kenyamanan.
+
+## Melihat alamat dan kredensial
+
+`csf --ui on` dan `csf --ui status` (saat UI aktif) mencetak alamat lengkap, pengguna, dan password:
+
+```
+UI: AKTIF di port 8666 (HTTPS)
+  URL      : https://203.0.113.9:8666/
+  Pengguna : csfadmin
+  Password : ...
+Port 8666 tertutup untuk semua IP sampai Anda mengizinkan IP tertentu:
+  csf --uiallow IP-ANDA 1h
+```
+
+Alamat server diambil dari rute lokal (tanpa menghubungi layanan luar). Jika server berada di belakang NAT, gunakan IP publiknya. Password tersimpan di `/etc/csf/csf.conf` (mode 0600) sehingga `status` hanya berguna bagi root.
+
+Jika `UI_PORT` di server lama masih 6666 (atau port lain yang diblokir peramban), `csf --ui status` memperingatkannya dan `csf --ui on` memindahkannya ke 8666 otomatis (password baru dibuat).

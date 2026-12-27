@@ -111,7 +111,7 @@ Membuka port VPN, mengizinkan lalu lintas antarmuka `tun+`/`wg+`, menyalakan IP 
 Selain aturan firewall di atas, `csf-wg` memasang dan mengelola server WireGuard sekaligus, jadi VPN dan firewall diatur dari satu tempat.
 
 ```bash
-sudo csf-wg install --endpoint vpn.contoh.com   # pasang wireguard-tools, buat server, buka firewall, jalankan
+sudo csf-wg install                             # pasang wireguard-tools, buat server, buka firewall, jalankan
 sudo csf-wg add budi                            # tambah pengguna: tampil konfigurasi + kode QR
 sudo csf-wg add siti --split                    # split tunnel: hanya lalu lintas ke subnet VPN
 sudo csf-wg list                                # daftar pengguna dan handshake terakhir
@@ -124,7 +124,7 @@ sudo csf-wg uninstall --yes                     # hapus server (cadangan di /roo
 Yang dilakukan `install`: memasang `wireguard-tools` dan `qrencode` lewat apt, membuat kunci server, menulis `/etc/wireguard/wg0.conf` (mode 0600), memanggil `csf --vpn wireguard on` untuk port UDP, NAT, dan forwarding, lalu mengaktifkan `wg-quick@wg0` saat boot. Subnet bawaan `10.7.0.0/24`, port `51820`, DNS klien `1.1.1.1`.
 
 Catatan:
-- `--endpoint` sebaiknya diisi dengan IP publik atau domain server. Jika dikosongkan, alamat diambil dari rute lokal dan bisa berupa IP privat bila server di belakang NAT (akan ada peringatan).
+- Alamat server untuk klien otomatis memakai IP VPS (dari rute lokal). Hanya jika server di belakang NAT atau IP-nya privat akan muncul peringatan; saat itu gunakan `--endpoint IP-PUBLIK-ATAU-DOMAIN`.
 - Tiap pengguna mendapat kunci sendiri plus pre-shared key. File klien disimpan di `/etc/wireguard/csf-wg-clients/` (mode 0600) karena berisi kunci privat; hapus pengguna berarti file itu ikut dihapus.
 - Penambahan dan penghapusan pengguna diterapkan langsung (`wg syncconf`) tanpa memutus pengguna lain.
 - Mode bawaan mengalirkan semua lalu lintas klien lewat VPN (`0.0.0.0/0, ::/0`). Server hanya melakukan NAT IPv4, jadi IPv6 klien sengaja tidak keluar lewat VPN (tidak bocor di luar tunnel).
@@ -134,13 +134,14 @@ Catatan:
 ### UI web (mati secara bawaan)
 
 ```bash
-sudo csf --ui on                      # buat sertifikat unik + password acak (tampil sekali)
+sudo csf --ui on                      # sertifikat unik + password acak; mencetak URL, pengguna, password
+sudo csf --ui status                  # tampilkan lagi URL, pengguna, password bila UI aktif
 sudo csf --uiallow 203.0.113.5 2h     # izinkan satu IP selama 2 jam (1m sampai 30d)
 sudo csf --uideny 203.0.113.5         # cabut izin
 sudo csf --ui off                     # matikan; password diacak ulang
 ```
 
-UI memakai HTTPS di port 6666 (bukan 443) dan **tertutup untuk semua IP** sampai Anda mengizinkan IP tertentu dengan batas waktu. Aktifkan hanya setelah `csf --confirm`: pada mode TESTING atau saat firewall dihentikan, port UI terbuka untuk umum. UI setara akses root ke firewall, jadi gunakan password yang kuat dan matikan bila tidak dipakai. Detail risiko ada di [docs-id/keamanan.md](docs-id/keamanan.md).
+UI memakai HTTPS di port 8666 (bukan 443; port 6666 dihindari karena diblokir Chrome/Firefox) dan **tertutup untuk semua IP** sampai Anda mengizinkan IP tertentu dengan batas waktu. Aktifkan hanya setelah `csf --confirm`: pada mode TESTING atau saat firewall dihentikan, port UI terbuka untuk umum. UI setara akses root ke firewall, jadi gunakan password yang kuat dan matikan bila tidak dipakai. Detail risiko ada di [docs-id/keamanan.md](docs-id/keamanan.md).
 
 ## Pemasangan
 
