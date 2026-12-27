@@ -69,7 +69,7 @@ sudo csf --sshsync            # jalankan manual: tambah port SSH yang terdeteksi
 sudo csf --sshsync --prune    # hapus port SSH lama (kecuali 22) setelah port baru terbukti bekerja
 ```
 
-Batasan: deteksi bergantung pada systemd. Bila `sshd` dijalankan di luar systemd, jalankan `csf --sshsync` sendiri. Ini belum diuji di Ubuntu/Debian sungguhan; tetap buka sesi SSH kedua saat mengganti port.
+Batasan: deteksi bergantung pada systemd. Bila `sshd` dijalankan di luar systemd, jalankan `csf --sshsync` sendiri. Tetap buka sesi SSH kedua saat mengganti port.
 
 ## Mencopot pemasangan
 

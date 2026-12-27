@@ -44,7 +44,7 @@
 - Penghitung login gagal dan pemblokiran UI (`UI_RETRY`, `UI_BAN`) di proses anak.
 - Parsing log oleh LFD (regex pada masukan yang dikendalikan penyerang, mis. nama pengguna di log SSH) dan injeksi log.
 - Fitur cluster (kontrol jarak jauh bersifat root), integrasi panel hosting, dan penanganan file sementara di kode upstream.
-- Pemasangan nyata: skrip `postinst`/installer berjalan sebagai root dan belum diuji di sistem sungguhan.
+- Pemasangan nyata: skrip `postinst`/installer berjalan sebagai root. Sudah dicoba manual di kelima OS target, tetapi belum diaudit independen.
 
 ## Cara membantu
 

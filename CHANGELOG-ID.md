@@ -15,4 +15,4 @@ Rilis pertama fork. Dasar: Aetherinox/csf-firewall 16.04.
 - Dokumentasi Bahasa Indonesia di `docs-id/`.
 - Paket `.deb` lewat `packaging/build-deb.sh`; workflow `release.yml` menerbitkannya ke GitHub Release saat tag `vX-idN` di-push.
 
-Belum diuji: instalasi nyata di Ubuntu 22.04/24.04/26.04 dan Debian 12/13.
+Pengujian: tes unit (`tests/module_idtools.t`), CI kompilasi di Ubuntu 22.04/24.04/26.04 dan Debian 12/13, serta uji manual oleh maintainer di kelima OS tersebut (27 Des 2026). Belum ada audit keamanan independen.

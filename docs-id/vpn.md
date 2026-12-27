@@ -31,4 +31,4 @@ Sesuaikan port dan subnet dengan konfigurasi VPN Anda, misalnya `csf --vpn wireg
 - NAT hanya untuk IPv4.
 - Perintah ini mengatur **firewall**, bukan server VPN-nya. Instal dan konfigurasi OpenVPN/WireGuard terpisah.
 - Aturan menerima **semua** lalu lintas dari interface VPN. Jika klien VPN tidak sepenuhnya dipercaya, batasi di `csfpost.sh`.
-- Belum diuji di lingkungan nyata. Uji dulu dan periksa `csf -l`.
+- Uji dulu di lingkungan Anda dan periksa aturan dengan `csf -l`.

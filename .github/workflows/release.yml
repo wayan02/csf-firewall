@@ -46,10 +46,9 @@ jobs:
           cat > notes.md <<'EOT'
           Paket Debian/Ubuntu untuk CSF-ID.
 
-          > **Belum diuji di server sungguhan.** CI hanya memeriksa bahwa modul dapat dimuat,
-          > tes unit lulus, dan paket terbangun. Instalasi, aturan firewall, systemd, dan UI
-          > belum pernah dijalankan di Ubuntu/Debian nyata. Coba di VM dulu, dan buka sesi SSH
-          > kedua sebelum memasang.
+          > Diuji manual oleh maintainer di Ubuntu 22.04/24.04/26.04 dan Debian 12/13; CI memeriksa
+          > modul, tes unit, dan build paket. Belum ada audit keamanan independen. Coba di server
+          > percobaan dulu, dan buka sesi SSH kedua sebelum memasang.
 
           Pasang:
 

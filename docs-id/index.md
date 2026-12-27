@@ -2,7 +2,7 @@
 
 CSF-ID adalah fork komunitas ConfigServer Security & Firewall (CSF) yang disesuaikan untuk Ubuntu dan Debian modern, dengan konfigurasi bawaan yang lebih aman dan tambahan perintah.
 
-> **Status:** proyek ini belum diuji penuh di semua OS target. Lihat [Status pengujian](#status-pengujian) sebelum memakainya di server produksi.
+> **Status:** proyek ini diuji manual oleh maintainer di semua OS target, tetapi belum diaudit pihak independen. Lihat [Status pengujian](#status-pengujian) sebelum memakainya di server produksi.
 
 ## Daftar isi
 
@@ -30,4 +30,4 @@ Ubuntu 22.04, 24.04, 26.04 dan Debian 12, 13. Firewall memakai `iptables` (di si
 ## Status pengujian
 
 Yang sudah ada: tes unit untuk logika tambahan (`tests/module_idtools.t`) dan pemeriksaan sintaks.
-Yang belum pernah dijalankan: instalasi nyata, `csf -r` dengan aturan baru, unit systemd, dan UI di Ubuntu/Debian. Uji dahulu di VM, dan **selalu buka sesi SSH kedua** sebelum mengubah firewall.
+Uji manual: maintainer menjalankan instalasi dan penggunaan di Ubuntu 22.04, 24.04, 26.04 dan Debian 12, 13 (27 Des 2026). Tidak ada laporan uji rinci per fitur, jadi uji dahulu di server percobaan, dan **selalu buka sesi SSH kedua** sebelum mengubah firewall.

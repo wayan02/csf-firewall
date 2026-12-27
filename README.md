@@ -4,7 +4,7 @@ Fork komunitas **ConfigServer Security & Firewall (CSF)** dan **LFD** untuk Ubun
 
 ConfigServer berhenti beroperasi pada 31 Agustus 2025 dan kodenya dirilis di bawah GPLv3. CSF-ID melanjutkan dari fork [Aetherinox/csf-firewall](https://github.com/Aetherinox/csf-firewall) (rilis 16.04). Terima kasih kepada Jonathan Michaelson, Way to the Web Ltd, Aetherinox, dan seluruh kontributor sebelumnya.
 
-> **Status: belum diuji penuh.** Logika tambahan punya tes unit, dan CI menjalankan kompilasi modul serta tes di Ubuntu 22.04/24.04/26.04 dan Debian 12/13. Tetapi instalasi nyata, aturan iptables, unit systemd, dan UI **belum pernah diuji di server sungguhan**. Coba di VM dulu, jangan langsung di produksi, dan buka sesi SSH kedua sebelum mengubah firewall.
+> **Status: diuji manual oleh maintainer** pada Ubuntu 22.04, 24.04, 26.04 dan Debian 12, 13 (instalasi dan penggunaan dasar berjalan). Selain itu ada tes unit dan CI (kompilasi modul + tes di kelima OS). Ini proyek baru dan belum diaudit pihak independen: tetap coba di server percobaan dulu, dan buka sesi SSH kedua sebelum mengubah firewall.
 
 ## Yang berbeda dari upstream
 
@@ -26,7 +26,7 @@ ConfigServer berhenti beroperasi pada 31 Agustus 2025 dan kodenya dirilis di baw
 
 ## Fitur tambahan
 
-> Semua fitur di bawah ini baru diuji lewat tes otomatis dan sandbox. **Belum diuji di server Ubuntu/Debian sungguhan.** Coba dulu di server percobaan.
+> Fitur di bawah ini diuji lewat tes otomatis dan uji manual maintainer di Ubuntu 22.04/24.04/26.04 dan Debian 12/13. Setiap lingkungan server berbeda, jadi coba dulu di server percobaan dan simpan satu sesi SSH yang sudah terbuka.
 
 ### Mode Cloudflare (`csf --cfonly`)
 
