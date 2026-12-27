@@ -14182,6 +14182,11 @@ SVG_EOF
 
                     if ( $valid eq "session" )
                     {
+                        # CSF-ID: alarm(10) di awal koneksi hanya untuk membaca permintaan. Setelah sesi
+                        # sah, halaman yang lama (mis. "Check Server Security") dimatikan di detik ke-10
+                        # sehingga peramban menunggu selamanya. Beri waktu lebih panjang, tetap terbatas.
+                        alarm( 600 );
+
                         if ( defined $FORM{csfapp} and ( $FORM{csfapp} ne $app_name ) )
                         {
                             my $newapp = $app_name;

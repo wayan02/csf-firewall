@@ -10,7 +10,7 @@
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y git perl iptables ipset iproute2 curl openssl ca-certificates \
+sudo apt-get install -y git perl iptables ipset iproute2 curl openssl ca-certificates unzip \
   libwww-perl libio-socket-ssl-perl libio-socket-inet6-perl \
   libnet-libidn-perl libsocket6-perl
 ```

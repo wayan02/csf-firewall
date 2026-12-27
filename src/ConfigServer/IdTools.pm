@@ -700,16 +700,21 @@ sub do_ui
             my $cur = conf_get( $k );
             conf_set( $k, list_del( $cur, $port ) ) if defined $cur and list_has( $cur, $port );
         }
-        print "UI diaktifkan (HTTPS).\n";
+        print "UI diaktifkan (HTTPS). Menerapkan aturan firewall ...\n";
+        my $t = conf_get( 'TESTING' );
+        STDOUT->flush( );
+        # Keluaran 'csf -r' panjang dan akan mendorong informasi login keluar dari layar,
+        # jadi alamat dan kredensial dicetak PALING AKHIR (juga bila restart gagal).
+        my $okr = restart_csf( );
+        restart_lfd_best_effort( );
+        print "\n";
+        print "PERINGATAN: mode TESTING aktif; firewall dilepas berkala sehingga UI terbuka untuk semua.\n"
+            . "            Jalankan 'csf --confirm' dulu, atau matikan UI sampai itu.\n\n"
+            if defined $t and $t eq '1';
+        print "=== UI CSF siap ===\n";
         print_ui_access( $port );
         print "Lihat lagi kapan saja: csf --ui status\n";
-        my $t = conf_get( 'TESTING' );
-        print "PERINGATAN: mode TESTING aktif; firewall dilepas berkala sehingga UI terbuka untuk semua.\n"
-            . "            Jalankan 'csf --confirm' dulu, atau matikan UI sampai itu.\n"
-            if defined $t and $t eq '1';
-        STDOUT->flush( );                       # kredensial tampil dulu; jangan hilang bila restart gagal
-        restart_csf_checked( );
-        restart_lfd_best_effort( );
+        die "csf -r gagal: konfigurasi sudah diubah tetapi belum diterapkan.\nPerbaiki masalahnya (baca pesan galat di atas), lalu jalankan 'csf -r'.\n" unless $okr;
         return 1;
     }
 

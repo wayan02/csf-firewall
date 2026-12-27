@@ -1,5 +1,10 @@
 # Changelog CSF-ID
 
+## 16.04+id4
+- Perbaikan: UI tidak lagi menggantung ("muter-muter") pada halaman yang lama, mis. "Check Server Security". Batas 10 detik di awal koneksi sebelumnya ikut membunuh proses halaman; sekarang setelah sesi sah batasnya 600 detik.
+- Perbaikan: `csf --ui on` mencetak URL, pengguna, dan password paling akhir, setelah keluaran `csf -r` yang panjang, sehingga tidak terdorong keluar layar.
+- Perbaikan: peringatan binary SENDMAIL tidak lagi muncul bila semua notifikasi email mati; paket `.deb` kini bergantung pada `unzip`.
+
 ## 16.04+id3
 - Perbaikan: `csf --uiallow` kini juga mengisi `/etc/csf/ui/ui.allow` (daftar izin LFD, `UI_ALLOW`); sebelumnya firewall terbuka tetapi UI memutus koneksi (`ERR_CONNECTION_RESET`). `csf --uideny` menghapus entri itu.
 

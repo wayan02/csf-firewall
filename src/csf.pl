@@ -768,6 +768,13 @@ sub load_config
             next
         }
 
+        # CSF-ID: semua notifikasi email mati (bawaan), jadi sendmail tidak dibutuhkan
+        if ( $bin eq "SENDMAIL" )
+        {
+            my @on = grep { /_ALERT\z/ and defined $config{$_} and $config{$_} ne "" and $config{$_} ne "0" } keys %config;
+            next unless @on;
+        }
+
         if ( !-e $config{$bin} or !-x $config{$bin} )
         {
             push @bin_missing, $bin;

@@ -149,7 +149,7 @@ Ubuntu 22.04/24.04/26.04 atau Debian 12/13, sebagai root (atau dengan `sudo`):
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y git perl iptables ipset iproute2 curl openssl ca-certificates \
+sudo apt-get install -y git perl iptables ipset iproute2 curl openssl ca-certificates unzip \
   libwww-perl libio-socket-ssl-perl libio-socket-inet6-perl libnet-libidn-perl libsocket6-perl
 
 git clone https://github.com/wayan02/csf-firewall.git

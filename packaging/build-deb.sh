@@ -50,7 +50,7 @@ Section: net
 Priority: optional
 Architecture: all
 Maintainer: ${MAINTAINER}
-Depends: perl, iptables, ipset, iproute2, curl, openssl, ca-certificates, libwww-perl, libio-socket-ssl-perl
+Depends: perl, iptables, ipset, iproute2, curl, openssl, ca-certificates, libwww-perl, libio-socket-ssl-perl, unzip
 Recommends: libio-socket-inet6-perl, libnet-libidn-perl, libsocket6-perl
 Homepage: https://github.com/wayan02/csf-firewall
 Description: Firewall berbasis iptables dengan LFD (fork CSF untuk Ubuntu/Debian)

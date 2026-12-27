@@ -236,7 +236,9 @@ is( system( 'bash', '-n', "$d/csfpost.sh" ), 0, 'csfpost.sh hasil generate lolos
     local $ENV{CSFID_UIDIR}     = "$u/ui";
     local $ENV{CSFID_OPENSSL}   = "$u/ssl.sh";
     local $ENV{CSFID_SYSTEMCTL} = "$u/systemctl";
-    local $ENV{CSFID_CSF}       = '/bin/true';
+    put( "$u/csf", "#!/bin/sh\necho RESTART-OUTPUT-PANJANG\n" );
+    chmod 0755, "$u/csf";
+    local $ENV{CSFID_CSF}       = "$u/csf";
     local $ENV{CSFID_SERVERIP}  = '203.0.113.9';
     local $ENV{SSH_CLIENT}      = '198.51.100.4 51000 22';
     local $ENV{CSFID_NOLOCK}    = 1;
@@ -265,6 +267,10 @@ is( system( 'bash', '-n', "$d/csfpost.sh" ), 0, 'csfpost.sh hasil generate lolos
     my $pw = ConfigServer::IdTools::conf_get( 'UI_PASS' );
     is( length $pw, 24, 'password acak 24 karakter tersimpan' );
     like( $o, qr/Password : \Q$pw\E/, 'password ditampilkan saat on' );
+    ok( index( $o, 'RESTART-OUTPUT-PANJANG' ) < index( $o, 'Password :' ), 'informasi login dicetak SETELAH keluaran csf -r (tidak terdorong keluar layar)' );
+    like( $o, qr/\A.*?=== UI CSF siap ===.*\z/s, 'penanda akhir tampil' );
+    my $tail = substr( $o, rindex( $o, '=== UI CSF siap' ) );
+    like( $tail, qr/URL.*Pengguna.*Password.*csf --uiallow.*csf --ui status/s, 'blok terakhir memuat URL, pengguna, password, dan langkah izin IP' );
     like( $o, qr/csf --uiallow 198\.51\.100\.4 1h/, 'contoh uiallow memakai IP klien SSH' );
     unlike( ConfigServer::IdTools::conf_get( 'TCP_IN' ), qr/8666/, 'port UI dikeluarkan dari TCP_IN' );
 
