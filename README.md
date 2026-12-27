@@ -192,14 +192,14 @@ Pengecualian yang perlu diketahui:
 - Mode `TESTING` tidak berubah. Bila sudah `csf --confirm`, tetap permanen.
 - Versi lama (sebelum `csf --update` ada) belum punya perintah ini: pasang sekali secara manual, lalu seterusnya cukup `csf --update`.
 
-**Cara manual** (bila `csf --update` tidak bisa dipakai, atau instalasi dari sumber):
+**Cara manual** (bila `csf --update` tidak bisa dipakai, atau instalasi dari sumber). Pemeriksaan checksum harus menampilkan `csf-id_all.deb: OK`. Tempel perintah satu per satu bila konsol Anda memotong baris panjang:
 
 ```sh
 sudo cp -a /etc/csf /root/csf-backup-$(date +%F-%H%M)
 cd "$(mktemp -d)"
-wget https://github.com/wayan02/csf-firewall/releases/latest/download/csf-id_all.deb
-wget https://github.com/wayan02/csf-firewall/releases/latest/download/SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS      # harus menampilkan: csf-id_all.deb: OK
+B=https://github.com/wayan02/csf-firewall/releases/latest/download
+wget $B/csf-id_all.deb $B/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
 sudo apt install ./csf-id_all.deb
 sudo csf -r && sudo systemctl restart lfd
 ```
