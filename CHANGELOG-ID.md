@@ -1,9 +1,7 @@
 # Changelog CSF-ID
 
-## 16.04+id4
-- Perbaikan: `csf-wg install` dan `csf-wg uninstall` macet selamanya (deadlock): `csf-wg` memegang kunci CSF-ID lalu menjalankan `csf --vpn` yang meminta kunci yang sama. Sekarang anak diberi tahu bahwa kunci sudah dipegang. Tes memakai `csf` palsu yang benar-benar meminta kunci.
-
 ## 16.04+id3
+- Perbaikan: `csf-wg install` dan `csf-wg uninstall` macet selamanya (deadlock): `csf-wg` memegang kunci CSF-ID lalu menjalankan `csf --vpn` yang meminta kunci yang sama. Sekarang anak diberi tahu bahwa kunci sudah dipegang. Tes memakai `csf` palsu yang benar-benar meminta kunci.
 - Perbaikan: UI rusak (tombol tema, ikon, dan spinner macet) karena file JavaScript dikirim sebagai `text/plain` sementara header `nosniff` membuat peramban menolak menjalankannya. Sekarang `application/javascript`. Panggilan ke Google Fonts dihapus.
 - Perbaikan: UI tidak lagi menggantung ("muter-muter") pada halaman yang lama, mis. "Check Server Security". Batas 10 detik di awal koneksi sebelumnya ikut membunuh proses halaman; sekarang setelah sesi sah batasnya 600 detik.
 - Perbaikan: `csf --ui on` mencetak URL, pengguna, dan password paling akhir, setelah keluaran `csf -r` yang panjang, sehingga tidak terdorong keluar layar.
