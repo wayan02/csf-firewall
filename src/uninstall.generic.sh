@@ -50,7 +50,7 @@ else
 fi
 
 rm -fv /etc/chkserv.d/lfd
-rm -fv /usr/sbin/csf
+rm -fv /usr/sbin/csf /usr/sbin/csf-wg
 rm -fv /usr/sbin/lfd
 rm -fv /etc/cron.d/csf_update
 rm -fv /etc/cron.d/lfd-cron

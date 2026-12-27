@@ -353,9 +353,10 @@ if [ "$dr" = "false" ]; then
 
     run copi "csf.pl"                   "/usr/sbin/csf"
     run copi "lfd.pl"                   "/usr/sbin/lfd"
+    run copi "csf-wg.pl"                "/usr/sbin/csf-wg"      # CSF-ID: kelola WireGuard
 
-    run chmod 700 "/usr/sbin/csf" "/usr/sbin/lfd"
-    run chown "${CSF_CHOWN_GENERAL}" "/usr/sbin/csf" "/usr/sbin/lfd"
+    run chmod 700 "/usr/sbin/csf" "/usr/sbin/lfd" "/usr/sbin/csf-wg"
+    run chown "${CSF_CHOWN_GENERAL}" "/usr/sbin/csf" "/usr/sbin/lfd" "/usr/sbin/csf-wg"
 
     # #
     #   Symlinks › /etc/csf points to installed files

@@ -21,6 +21,7 @@ ConfigServer berhenti beroperasi pada 31 Agustus 2025 dan kodenya dirilis di baw
 | `csf --sshsync [--prune]` | Samakan port SSH firewall dengan sshd |
 | `csf --cfonly on\|off\|update\|status` | 80/443 hanya untuk IP Cloudflare |
 | `csf --vpn openvpn\|wireguard on\|off\|status` | Izinkan lalu lintas VPN |
+| `csf-wg install\|add\|del\|list\|start\|stop` | Pasang dan kelola server WireGuard |
 | `csf --ui on\|off\|status` | UI web (mati secara bawaan) |
 | `csf --uiallow IP [durasi]` / `--uideny IP` | Izin IP sementara ke UI |
 
@@ -102,6 +103,31 @@ sudo csf --vpn wireguard off
 ```
 
 Membuka port VPN, mengizinkan lalu lintas antarmuka `tun+`/`wg+`, menyalakan IP forwarding IPv4, dan memasang NAT (masquerade) lewat blok bertanda di `csfpost.sh`. Aturan ini idempoten. Batasan: hanya NAT IPv4, dan seluruh lalu lintas dari antarmuka VPN diterima, jadi batasi klien VPN dari sisi VPN itu sendiri.
+
+### Server WireGuard lengkap (`csf-wg`)
+
+Selain aturan firewall di atas, `csf-wg` memasang dan mengelola server WireGuard sekaligus, jadi VPN dan firewall diatur dari satu tempat.
+
+```bash
+sudo csf-wg install --endpoint vpn.contoh.com   # pasang wireguard-tools, buat server, buka firewall, jalankan
+sudo csf-wg add budi                            # tambah pengguna: tampil konfigurasi + kode QR
+sudo csf-wg add siti --split                    # split tunnel: hanya lalu lintas ke subnet VPN
+sudo csf-wg list                                # daftar pengguna dan handshake terakhir
+sudo csf-wg show budi                           # tampilkan lagi konfigurasi/QR
+sudo csf-wg del budi                            # hapus pengguna dan cabut aksesnya seketika
+sudo csf-wg stop | start | restart | status     # layanan wg-quick@wg0
+sudo csf-wg uninstall --yes                     # hapus server (cadangan di /root)
+```
+
+Yang dilakukan `install`: memasang `wireguard-tools` dan `qrencode` lewat apt, membuat kunci server, menulis `/etc/wireguard/wg0.conf` (mode 0600), memanggil `csf --vpn wireguard on` untuk port UDP, NAT, dan forwarding, lalu mengaktifkan `wg-quick@wg0` saat boot. Subnet bawaan `10.7.0.0/24`, port `51820`, DNS klien `1.1.1.1`.
+
+Catatan:
+- `--endpoint` sebaiknya diisi dengan IP publik atau domain server. Jika dikosongkan, alamat diambil dari rute lokal dan bisa berupa IP privat bila server di belakang NAT (akan ada peringatan).
+- Tiap pengguna mendapat kunci sendiri plus pre-shared key. File klien disimpan di `/etc/wireguard/csf-wg-clients/` (mode 0600) karena berisi kunci privat; hapus pengguna berarti file itu ikut dihapus.
+- Penambahan dan penghapusan pengguna diterapkan langsung (`wg syncconf`) tanpa memutus pengguna lain.
+- Mode bawaan mengalirkan semua lalu lintas klien lewat VPN (`0.0.0.0/0, ::/0`). Server hanya melakukan NAT IPv4, jadi IPv6 klien sengaja tidak keluar lewat VPN (tidak bocor di luar tunnel).
+- Semua lalu lintas dari antarmuka `wg+` diterima firewall; pembatasan akses per pengguna belum ada.
+- Jalankan `csf --confirm` setelah memastikan SSH aman agar aturan menjadi permanen.
 
 ### UI web (mati secara bawaan)
 

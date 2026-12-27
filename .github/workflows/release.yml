@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Tes unit
-        run: prove -I src tests/module_idtools.t
+        run: prove -I src tests/module_idtools.t tests/module_wgtools.t
 
       - name: Bangun paket
         run: sh packaging/build-deb.sh

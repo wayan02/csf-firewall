@@ -32,3 +32,26 @@ Sesuaikan port dan subnet dengan konfigurasi VPN Anda, misalnya `csf --vpn wireg
 - Perintah ini mengatur **firewall**, bukan server VPN-nya. Instal dan konfigurasi OpenVPN/WireGuard terpisah.
 - Aturan menerima **semua** lalu lintas dari interface VPN. Jika klien VPN tidak sepenuhnya dipercaya, batasi di `csfpost.sh`.
 - Uji dulu di lingkungan Anda dan periksa aturan dengan `csf -l`.
+
+## Server WireGuard lengkap: `csf-wg`
+
+`csf --vpn wireguard` hanya mengatur firewall. Untuk memasang dan mengelola servernya (kunci, pengguna, layanan) gunakan `csf-wg`:
+
+```bash
+sudo csf-wg install --endpoint vpn.contoh.com [--port 51820] [--subnet 10.7.0.0/24] [--dns 1.1.1.1]
+sudo csf-wg add NAMA [--split]
+sudo csf-wg del NAMA
+sudo csf-wg list
+sudo csf-wg show NAMA
+sudo csf-wg start | stop | restart | status
+sudo csf-wg uninstall --yes
+```
+
+- Nama pengguna: huruf, angka, `_`, `-`, maksimal 32 karakter.
+- Konfigurasi server: `/etc/wireguard/wg0.conf` (0600). Setiap pengguna ditandai `# csf-wg peer: NAMA`; jangan hapus penanda itu dan jangan mengubah blok peer dengan tangan.
+- File klien: `/etc/wireguard/csf-wg-clients/NAMA.conf` (0600, berisi kunci privat klien). Kunci privat klien tidak pernah ditulis ke konfigurasi server.
+- Subnet bisa dipakai prefix /16 sampai /29. Alamat server adalah `.1`; klien mulai dari `.2` dan alamat yang dibebaskan dipakai ulang.
+- Perubahan pengguna diterapkan ke antarmuka yang sedang berjalan lewat `wg syncconf` tanpa memutus pengguna lain. Jika langkah itu gagal, konfigurasi tersimpan dan `csf-wg restart` menerapkannya.
+- `uninstall --yes` membuat cadangan `/root/wireguard-backup-*.tar.gz`, menghentikan layanan, mencabut aturan firewall, dan menghapus konfigurasi. Paket `wireguard-tools` tidak dihapus.
+
+Batasan: belum ada pembatasan akses per pengguna (semua lalu lintas dari `wg+` diterima), NAT hanya IPv4, dan hanya satu antarmuka (`wg0`). Perintah ini diuji dengan tes unit memakai `wg`/`systemctl` palsu; uji dulu di server percobaan.
