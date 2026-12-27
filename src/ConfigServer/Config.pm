@@ -1115,9 +1115,15 @@ sub getdownloadserver
 	#	fallback
 	# #
 
-	if ($chosen eq "")
+	# #
+	#	CSF-ID: tidak ada server update bawaan. ".invalid" dijamin tidak pernah
+	#	di-resolve (RFC 6761), jadi tidak ada koneksi keluar ke pihak ketiga.
+	#	Isi /etc/csf/downloadservers hanya bila Anda mengelola server sendiri.
+	# #
+
+	if ( !defined $chosen or $chosen eq "" )
 	{
-		$chosen = "download.configserver.dev"
+		$chosen = "updates-disabled.invalid"
 	}
 
 	return $chosen;

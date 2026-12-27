@@ -1,0 +1,12 @@
+[Unit]
+Description=CSF-ID: pantau perubahan konfigurasi SSH
+
+[Path]
+PathChanged=/etc/ssh/sshd_config
+PathChanged=/etc/ssh/sshd_config.d
+PathChanged=/etc/systemd/system/ssh.socket.d
+PathChanged=/etc/systemd/system/sshd.socket.d
+Unit=csf-sshsync.service
+
+[Install]
+WantedBy=multi-user.target

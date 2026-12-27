@@ -146,7 +146,7 @@ our $VERSION 	= '16.02';
 
 use constant
 {
-    LICENSE_URL         => "https://license.configserver.dev/",
+    LICENSE_URL         => "https://license-disabled.invalid/",   # CSF-ID: tidak ada pengecekan lisensi ke pihak ketiga
     PORTAL_URL          => "https://sponsor.configserver.dev",
     TRUSTED_DOMAIN_URL  => 'configserver.dev',
     CACHE_FILE          => "/var/lib/csf/license.cache",

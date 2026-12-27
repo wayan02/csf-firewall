@@ -1,0 +1,18 @@
+# Changelog CSF-ID
+
+## 16.04+id1
+Rilis pertama fork. Dasar: Aetherinox/csf-firewall 16.04.
+
+- Keamanan: pembaruan otomatis dimatikan; server update diarahkan ke host `.invalid`; cron cek versi tidak dipasang.
+- Keamanan: kunci privat TLS UI yang ikut di repo dihapus; `csf --ui on` membuat sertifikat unik dan password acak.
+- Default: notifikasi email semua mati; port masuk hanya 22, 80, 443; `AUTO_UPDATES=0`.
+- Installer: deteksi dan nonaktifkan UFW (sekarang dan saat boot) dengan cadangan; aktifkan IPv6 bila tersedia; jalankan `csf --sshsync`.
+- Perintah baru: `--confirm`, `--ui`, `--uiallow`, `--uideny`, `--cfonly`, `--sshsync`, `--vpn`.
+- Unit systemd baru: `csf-sshsync.path`, `csf-cfupdate.timer`.
+- UI: semua tautan, iklan, tombol sponsor, dan pengecekan lisensi upstream dihapus.
+- Audit keamanan internal (docs-id/keamanan.md): TLS 1.2+, cookie `HttpOnly`/`SameSite`, header keamanan, token dari urandom, perbandingan kredensial waktu-konstan, escape XSS, `csf.conf` mode 0600, kunci privat di repo dihapus, `flock` pada perintah CSF-ID.
+- Sinkron port SSH juga berjalan setelah ssh/sshd berhasil start (drop-in `ExecStartPost`).
+- Dokumentasi Bahasa Indonesia di `docs-id/`.
+- Paket `.deb` lewat `packaging/build-deb.sh`.
+
+Belum diuji: instalasi nyata di Ubuntu 22.04/24.04/26.04 dan Debian 12/13.

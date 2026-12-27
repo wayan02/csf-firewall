@@ -1,0 +1,751 @@
+# #
+#   CSF-ID extras
+#
+#   Tambahan untuk fork CSF-ID. Dipisah dari csf.pl supaya mudah digabung
+#   dengan upstream.
+#
+#       csf --confirm                Keluar dari mode TESTING
+#       csf --ui on|off|status       Aktif/nonaktifkan UI web
+#       csf --uiallow IP [durasi]    Izinkan IP mengakses UI (sementara)
+#       csf --uideny IP              Cabut izin IP untuk UI
+#       csf --cfonly on|off|update|status
+#                                    80/443 hanya untuk IP Cloudflare
+#       csf --sshsync [--prune]      Samakan port SSH firewall dengan sshd
+#       csf --vpn openvpn|wireguard on|off|status [port] [subnet]
+#
+#   Semua fungsi murni (parsing, validasi) bisa diuji tanpa root:
+#   lihat tests/module_idtools.t
+# #
+
+package ConfigServer::IdTools;
+
+use strict;
+use warnings;
+use Socket qw( inet_pton AF_INET AF_INET6 );
+use File::Copy ( );
+
+our $VERSION = '1.00';
+
+# #
+#   Path. Bisa ditimpa lewat environment untuk pengujian.
+# #
+
+sub path_conf     { $ENV{CSFID_CONF}     || '/etc/csf/csf.conf' }
+sub path_allow    { $ENV{CSFID_ALLOW}    || '/etc/csf/csf.allow' }
+sub path_state    { $ENV{CSFID_STATE}    || '/var/lib/csf' }
+sub path_sshd     { $ENV{CSFID_SSHD}     || '/etc/ssh/sshd_config' }
+sub path_post     { $ENV{CSFID_POST}     || '/usr/local/csf/bin/csfpost.sh' }
+sub path_uidir    { $ENV{CSFID_UIDIR}    || '/etc/csf/ui' }
+sub path_sysctl   { $ENV{CSFID_SYSCTL}   || '/etc/sysctl.d/99-csf-vpn.conf' }
+sub bin_csf       { $ENV{CSFID_CSF}      || '/usr/sbin/csf' }
+
+# #
+#   Utilitas file
+# #
+
+sub slurp_lines
+{
+    my ( $file ) = @_;
+    open( my $fh, '<', $file ) or return ( );
+    my @l = <$fh>;
+    close $fh;
+    chomp @l;
+    return @l;
+}
+
+# Tulis atomik: tulis file sementara lalu rename, mode dipertahankan.
+sub write_lines
+{
+    my ( $file, @lines ) = @_;
+    my $tmp  = "$file.idtools.$$";
+    my $mode = ( stat $file )[2];
+    open( my $fh, '>', $tmp ) or die "tidak bisa menulis $tmp: $!\n";
+    print $fh map { "$_\n" } @lines;
+    close $fh or die "gagal menutup $tmp: $!\n";
+    chmod( ( defined $mode ? $mode & 07777 : 0600 ), $tmp );
+    rename( $tmp, $file ) or die "gagal rename $tmp: $!\n";
+    return 1;
+}
+
+# Cadangan sekali per proses: satu perintah csf bisa memanggil conf_set
+# berkali-kali, dan cadangan harus berisi keadaan SEBELUM perintah itu.
+my %backed_up;
+sub backup_once
+{
+    my ( $file ) = @_;
+    return if $ENV{CSFID_NOBACKUP} or $backed_up{ $file }++;
+    # csf.conf berisi UI_PASS: cadangan tidak boleh lebih terbuka dari aslinya
+    my $old = umask( 0077 );
+    my $ok  = File::Copy::copy( $file, "$file.bak-idtools" );
+    umask( $old );
+    my $mode = ( stat $file )[2];
+    chmod( ( $mode & 07777 ), "$file.bak-idtools" ) if $ok and defined $mode;
+}
+
+# Kunci eksklusif satu perintah CSF-ID: timer dan perintah manual tidak boleh
+# menulis csf.conf/csf.allow bersamaan (update hilang). Dilepas saat proses selesai.
+my $lock_fh;
+sub lock
+{
+    return 1 if $lock_fh or $ENV{CSFID_NOLOCK};
+    my $f = path_state( ) . '/idtools.lock';
+    open( $lock_fh, '>>', $f ) or return 1;          # tanpa direktori state (uji): lewati
+    chmod 0600, $f;
+    require Fcntl;
+    flock( $lock_fh, Fcntl::LOCK_EX( ) ) or die "tidak bisa mengunci $f: $!\n";
+    return 1;
+}
+
+# #
+#   csf.conf: baca dan ubah satu nilai
+# #
+
+sub conf_get
+{
+    my ( $key, $file ) = @_;
+    $file ||= path_conf( );
+    for my $l ( slurp_lines( $file ) )
+    {
+        next if $l =~ /^\s*#/;
+        return $1 if $l =~ /^\s*\Q$key\E\s*=\s*"([^"]*)"/;
+    }
+    return undef;
+}
+
+sub conf_set
+{
+    my ( $key, $val, $file ) = @_;
+    $file ||= path_conf( );
+    die "nilai tidak valid untuk $key\n" if $val =~ /["\r\n]/;
+    my @lines = slurp_lines( $file );
+    my $found = 0;
+    for my $l ( @lines )
+    {
+        next if $l =~ /^\s*#/;
+        if ( $l =~ /^(\s*\Q$key\E\s*=\s*)"[^"]*"(.*)$/ )
+        {
+            $l = "$1\"$val\"$2";
+            $found++;
+        }
+    }
+    die "kunci $key tidak ditemukan di $file\n" unless $found;
+    backup_once( $file );
+    write_lines( $file, @lines );
+    return 1;
+}
+
+# #
+#   Daftar port "a,b,c": tambah/hapus tanpa duplikat
+# #
+
+sub list_has    { my ( $s, $p ) = @_; return scalar grep { $_ eq $p } split( /,/, $s // '' ) }
+sub list_add
+{
+    my ( $s, @add ) = @_;
+    my @cur = grep { length } split( /,/, $s // '' );
+    my %seen = map { $_ => 1 } @cur;
+    for my $p ( @add ) { push @cur, $p unless $seen{$p}++ }
+    return join( ',', sort { _portkey( $a ) <=> _portkey( $b ) } @cur );
+}
+sub list_del
+{
+    my ( $s, @del ) = @_;
+    my %d = map { $_ => 1 } @del;
+    return join( ',', grep { length and !$d{$_} } split( /,/, $s // '' ) );
+}
+sub _portkey { my ( $p ) = @_; $p =~ /^(\d+)/ ? $1 : 0 }
+
+# #
+#   Validasi
+# #
+
+sub valid_port { my ( $p ) = @_; return ( defined $p and $p =~ /^\d{1,5}$/ and $p >= 1 and $p <= 65535 ) ? 1 : 0 }
+
+sub valid_ip
+{
+    my ( $ip ) = @_;
+    return 0 unless defined $ip and $ip =~ /^[0-9a-fA-F:.]+$/;
+    return 4 if inet_pton( AF_INET, $ip );
+    return 6 if $ip =~ /:/ and inet_pton( AF_INET6, $ip );
+    return 0;
+}
+
+# CIDR atau IP tunggal. Mengembalikan 4, 6, atau 0.
+sub valid_cidr
+{
+    my ( $c ) = @_;
+    return 0 unless defined $c and $c =~ m{^([0-9a-fA-F:.]+)(?:/(\d{1,3}))?$};
+    my ( $ip, $len ) = ( $1, $2 );
+    my $v = valid_ip( $ip ) or return 0;
+    if ( defined $len )
+    {
+        return 0 if $v == 4 and $len > 32;
+        return 0 if $v == 6 and $len > 128;
+    }
+    return $v;
+}
+
+# "30m", "2h", "1d", "3600" -> detik
+sub parse_duration
+{
+    my ( $d ) = @_;
+    return 3600 unless defined $d and length $d;
+    return undef unless $d =~ /^(\d+)([smhd]?)$/i;
+    my ( $n, $u ) = ( $1, lc $2 );
+    my %m = ( '' => 1, s => 1, m => 60, h => 3600, d => 86400 );
+    my $s = $n * $m{$u};
+    return ( $s >= 60 and $s <= 30 * 86400 ) ? $s : undef;
+}
+
+# #
+#   SSH: ambil port dari sshd_config (dan Include). Default 22.
+# #
+
+sub parse_sshd_ports
+{
+    my ( $file, $depth ) = @_;
+    $file  ||= path_sshd( );
+    $depth ||= 0;
+    return ( ) if $depth > 3;
+    my @ports;
+    for my $l ( slurp_lines( $file ) )
+    {
+        $l =~ s/^\s+//;
+        next if $l =~ /^#/ or $l eq '';
+        if ( $l =~ /^Port\s+(\d+)\s*(?:#.*)?$/i and valid_port( $1 ) )
+        {
+            push @ports, $1 + 0;
+        }
+        elsif ( $l =~ /^Include\s+(.+?)\s*$/i )
+        {
+            for my $pat ( split /\s+/, $1 )
+            {
+                $pat = "/etc/ssh/$pat" unless $pat =~ m{^/};
+                push @ports, parse_sshd_ports( $_, $depth + 1 ) for sort glob( $pat );
+            }
+        }
+        elsif ( $l =~ /^Match\b/i ) { last }    # sesudah Match bukan global lagi
+    }
+    return @ports;
+}
+
+# Port dari keluaran `ss -H -ltnp`: hanya proses sshd/dropbear.
+sub parse_ss_ports
+{
+    my ( $text ) = @_;
+    my @p;
+    for my $l ( split /\n/, $text // '' )
+    {
+        next unless $l =~ /"(?:sshd|dropbear)/;
+        next unless $l =~ /^\S+\s+\d+\s+\d+\s+\S*?:(\d+)\s/;
+        push @p, $1 + 0 if valid_port( $1 );
+    }
+    return @p;
+}
+
+# Port dari `systemctl show ssh.socket -p Listen` (Ubuntu memakai socket activation).
+sub parse_socket_listen
+{
+    my ( $text ) = @_;
+    my @p;
+    for my $l ( split /\n/, $text // '' )
+    {
+        next unless $l =~ /^Listen=/;
+        push @p, $1 + 0 while $l =~ /:(\d+) \(Stream\)/g and valid_port( $1 );
+    }
+    return @p;
+}
+
+sub sshd_ports
+{
+    my @all = parse_sshd_ports( );
+    unless ( $ENV{CSFID_NOEXT} )
+    {
+        push @all, parse_ss_ports( _capture( '/usr/bin/ss', '-H', '-ltnp' ) ) if -x '/usr/bin/ss';
+        push @all, parse_socket_listen( _capture( '/usr/bin/systemctl', 'show', 'ssh.socket', '-p', 'Listen' ) )
+            if -x '/usr/bin/systemctl';
+    }
+    my %seen;
+    my @p = grep { !$seen{$_}++ } @all;
+    return @p ? @p : ( 22 );
+}
+
+# #
+#   Jalankan perintah tanpa shell
+# #
+
+sub run
+{
+    my ( @cmd ) = @_;
+    return system( @cmd ) == 0;
+}
+
+sub restart_csf { return run( bin_csf( ), '-r' ) }
+
+# #
+#   SSH sync
+# #
+
+sub do_sshsync
+{
+    lock( );
+    my ( $prune ) = @_;
+    my @ports = sshd_ports( );
+    my $state = path_state( ) . '/sshsync.state';
+    my %added = map { $_ => 1 } grep { /^\d+$/ } slurp_lines( $state );
+    my $changed = 0;
+
+    for my $key ( qw( TCP_IN TCP6_IN ) )
+    {
+        my $cur = conf_get( $key ) // next;
+        my $new = list_add( $cur, @ports );
+        if ( $prune )
+        {
+            my %keep = map { $_ => 1 } @ports;
+            my @gone = grep { !$keep{$_} and $_ != 22 } keys %added;
+            $new = list_del( $new, @gone );
+        }
+        if ( $new ne $cur ) { conf_set( $key, $new ); $changed++ }
+    }
+    $added{$_} = 1 for @ports;
+    if ( $prune ) { %added = map { $_ => 1 } @ports }
+    write_lines( $state, sort { $a <=> $b } keys %added ) if -d path_state( );
+
+    print "Port SSH terdeteksi: " . join( ', ', @ports ) . "\n";
+    if ( $changed )
+    {
+        print "Firewall diperbarui, menjalankan csf -r ...\n";
+        restart_csf( ) or print STDERR "csf -r gagal; periksa 'csf -c' sebelum menutup sesi ini\n";
+    }
+    else { print "Tidak ada perubahan.\n" }
+    print "Catatan: port lama tidak dihapus. Gunakan 'csf --sshsync --prune' setelah yakin port baru berfungsi.\n"
+        unless $prune;
+    return 1;
+}
+
+# #
+#   Konfirmasi: keluar dari mode TESTING setelah yakin SSH masih tersambung
+# #
+
+sub do_confirm
+{
+    lock( );
+    my $t = conf_get( 'TESTING' );
+    if ( defined $t and $t eq '0' ) { print "Mode TESTING sudah nonaktif.\n"; return 1 }
+    conf_set( 'TESTING', '0' );
+    print "Mode TESTING dinonaktifkan. Firewall dan LFD berjalan permanen.\n";
+    restart_csf( ) or print STDERR "csf -r gagal\n";
+    restart_lfd( ) or print STDERR "Peringatan: lfd gagal direstart\n";
+    return 1;
+}
+
+# #
+#   Cloudflare-only
+# #
+
+use constant CF_BEGIN => '# BEGIN csf-cfonly (dikelola oleh csf --cfonly, jangan diedit)';
+use constant CF_END   => '# END csf-cfonly';
+
+# Kembalikan hanya baris CIDR valid dari teks mentah. Tolak sisanya.
+sub parse_cf_list
+{
+    my ( $text, $want ) = @_;
+    my @out;
+    for my $l ( split /\r?\n/, $text // '' )
+    {
+        $l =~ s/^\s+|\s+$//g;
+        next if $l eq '';
+        my $v = valid_cidr( $l ) or return ( );   # satu baris buruk = seluruh daftar ditolak
+        return ( ) unless $l =~ m{/};
+        return ( ) unless $v == $want;
+        push @out, $l;
+    }
+    return @out;
+}
+
+sub cf_fetch
+{
+    my %url = ( 4 => 'https://www.cloudflare.com/ips-v4', 6 => 'https://www.cloudflare.com/ips-v6' );
+    my %list;
+    for my $v ( 4, 6 )
+    {
+        my $text = '';
+        if    ( -x '/usr/bin/curl' ) { $text = _capture( '/usr/bin/curl', '-fsS', '--max-time', '20', '--proto', '=https', $url{$v} ) }
+        elsif ( -x '/usr/bin/wget' ) { $text = _capture( '/usr/bin/wget', '-qO-', '--timeout=20', $url{$v} ) }
+        my @l = parse_cf_list( $text, $v );
+        return undef unless @l >= 5;     # daftar Cloudflare resmi jauh lebih dari 5
+        $list{$v} = \@l;
+    }
+    return \%list;
+}
+
+sub _capture
+{
+    my ( @cmd ) = @_;
+    open( my $fh, '-|', @cmd ) or return '';
+    local $/;
+    my $o = <$fh>;
+    close $fh;
+    return $o // '';
+}
+
+sub cf_cache_file { path_state( ) . '/cloudflare-ips.cache' }
+
+sub cf_load_cache
+{
+    my %l = ( 4 => [ ], 6 => [ ] );
+    for my $c ( slurp_lines( cf_cache_file( ) ) )
+    {
+        my $v = valid_cidr( $c ) or next;
+        push @{ $l{$v} }, $c;
+    }
+    return ( @{ $l{4} } >= 5 ) ? \%l : undef;
+}
+
+sub cf_save_cache
+{
+    my ( $l ) = @_;
+    write_lines( cf_cache_file( ), @{ $l->{4} }, @{ $l->{6} } );
+}
+
+# Buang blok CF lama dari isi csf.allow
+sub strip_cf_block
+{
+    my ( @lines ) = @_;
+    my @out;
+    my $in = 0;
+    for my $l ( @lines )
+    {
+        if    ( $l eq CF_BEGIN ) { $in = 1; next }
+        elsif ( $l eq CF_END )   { $in = 0; next }
+        push @out, $l unless $in;
+    }
+    return @out;
+}
+
+sub cf_block
+{
+    my ( $l, $ports, $ipv6 ) = @_;
+    my @b = ( CF_BEGIN );
+    for my $v ( 4, ( $ipv6 ? 6 : ( ) ) )
+    {
+        for my $c ( @{ $l->{$v} } )
+        {
+            push @b, "tcp|in|d=$_|s=$c" for @$ports;
+        }
+    }
+    push @b, CF_END;
+    return @b;
+}
+
+sub cf_status
+{
+    my @a = slurp_lines( path_allow( ) );
+    my $on = grep { $_ eq CF_BEGIN } @a;
+    return $on ? 1 : 0;
+}
+
+sub do_cfonly
+{
+    lock( );
+    my ( $action ) = @_;
+    $action //= 'status';
+    my @ports = ( 80, 443 );
+    my $sf    = path_state( ) . '/cfonly.state';
+
+    if ( $action eq 'status' )
+    {
+        print cf_status( ) ? "Cloudflare-only: AKTIF (80/443 hanya untuk IP Cloudflare)\n"
+                           : "Cloudflare-only: nonaktif\n";
+        return 1;
+    }
+
+    if ( $action eq 'on' or $action eq 'update' )
+    {
+        if ( $action eq 'update' and !cf_status( ) )
+        {
+            print "Cloudflare-only tidak aktif; tidak ada yang diperbarui.\n";
+            return 1;
+        }
+        my $l = cf_fetch( );
+        if ( !$l )
+        {
+            $l = cf_load_cache( );
+            die "Gagal mengunduh daftar IP Cloudflare dan tidak ada cache. Tidak ada yang diubah.\n" unless $l;
+            print STDERR "Peringatan: unduhan gagal, memakai cache lama.\n";
+        }
+        else { cf_save_cache( $l ) if -d path_state( ) }
+
+        my $ipv6 = conf_get( 'IPV6' );
+        $ipv6 = ( $ipv6 and $ipv6 eq '1' ) ? 1 : 0;
+
+        my @allow = strip_cf_block( slurp_lines( path_allow( ) ) );
+        backup_once( path_allow( ) );
+        push @allow, cf_block( $l, \@ports, $ipv6 );
+        write_lines( path_allow( ), @allow );
+
+        if ( $action eq 'on' )
+        {
+            # simpan nilai asli supaya 'off' bisa mengembalikan
+            my %orig;
+            for my $k ( qw( TCP_IN TCP6_IN UDP_IN UDP6_IN ) )
+            {
+                my $cur = conf_get( $k );
+                next unless defined $cur;
+                $orig{$k} = $cur;
+                conf_set( $k, list_del( $cur, @ports ) );
+            }
+            write_lines( $sf, map { "$_=$orig{$_}" } sort keys %orig ) if -d path_state( ) and !-e $sf;
+        }
+        print "Cloudflare-only: " . ( $action eq 'on' ? 'diaktifkan' : 'diperbarui' )
+            . " (" . scalar( @{ $l->{4} } ) . " rentang IPv4"
+            . ( $ipv6 ? ", " . scalar( @{ $l->{6} } ) . " rentang IPv6" : '' ) . ")\n";
+        restart_csf( ) or print STDERR "csf -r gagal\n";
+        return 1;
+    }
+
+    if ( $action eq 'off' )
+    {
+        my @allow = strip_cf_block( slurp_lines( path_allow( ) ) );
+        write_lines( path_allow( ), @allow );
+        my %orig = map { /^(\w+)=(.*)$/ ? ( $1 => $2 ) : ( ) } slurp_lines( $sf );
+        for my $k ( qw( TCP_IN TCP6_IN UDP_IN UDP6_IN ) )
+        {
+            my $cur = conf_get( $k );
+            next unless defined $cur;
+            # kembalikan 80/443 hanya jika memang ada di nilai asli
+            my @back = grep { list_has( $orig{$k}, $_ ) } @ports;
+            @back = @ports unless exists $orig{$k};
+            conf_set( $k, list_add( $cur, @back ) );
+        }
+        unlink $sf;
+        print "Cloudflare-only: dinonaktifkan. Port 80/443 terbuka untuk semua.\n";
+        restart_csf( ) or print STDERR "csf -r gagal\n";
+        return 1;
+    }
+
+    die "Gunakan: csf --cfonly on|off|update|status\n";
+}
+
+# #
+#   UI
+# #
+
+sub random_password
+{
+    my $n = shift || 24;
+    my @c = ( 'a'..'z', 'A'..'Z', '0'..'9' );
+    open( my $fh, '<', '/dev/urandom' ) or die "tidak bisa membaca /dev/urandom\n";
+    binmode $fh;
+    my $pw = '';
+    while ( length $pw < $n )
+    {
+        read( $fh, my $b, 1 ) or die "gagal membaca /dev/urandom\n";
+        my $o = ord $b;
+        next if $o >= 248;                  # buang bias modulo (248 = 4*62)
+        $pw .= $c[ $o % 62 ];
+    }
+    close $fh;
+    return $pw;
+}
+
+sub ui_make_cert
+{
+    my $d = path_uidir( );
+    my ( $crt, $key ) = ( "$d/server.crt", "$d/server.key" );
+    -d $d or mkdir( $d, 0700 ) or die "tidak bisa membuat $d: $!\n";
+    my $old = umask( 0077 );
+    my $ok  = run( '/usr/bin/openssl', 'req', '-x509', '-nodes', '-newkey', 'rsa:3072', '-days', '825',
+                   '-subj', '/CN=csf-ui', '-keyout', $key, '-out', $crt );
+    umask( $old );
+    die "openssl gagal membuat sertifikat UI\n" unless $ok;
+    chmod 0600, $key;
+    chmod 0644, $crt;
+    return 1;
+}
+
+sub restart_lfd { return run( '/usr/bin/systemctl', 'restart', 'lfd' ) }
+
+sub do_ui
+{
+    lock( );
+    my ( $action ) = @_;
+    $action //= 'status';
+    my $port = conf_get( 'UI_PORT' ) || 6666;
+
+    if ( $action eq 'status' )
+    {
+        my $on = conf_get( 'UI' );
+        print( ( $on and $on eq '1' ) ? "UI: AKTIF di port $port (HTTPS)\n" : "UI: nonaktif\n" );
+        print "Akses hanya untuk IP yang diizinkan: csf --uiallow IP [durasi]\n";
+        return 1;
+    }
+
+    if ( $action eq 'on' )
+    {
+        my $user = 'csfadmin';
+        my $pass = random_password( 24 );
+        ui_make_cert( );                       # kunci unik per server, bukan kunci bawaan repo
+        conf_set( 'UI_USER', $user );
+        conf_set( 'UI_PASS', $pass );
+        conf_set( 'UI',      '1' );
+        chmod 0600, path_conf( );               # berisi password UI
+        # port UI tidak boleh ada di daftar port terbuka; akses hanya lewat --uiallow
+        for my $k ( qw( TCP_IN TCP6_IN ) )
+        {
+            my $cur = conf_get( $k );
+            conf_set( $k, list_del( $cur, $port ) ) if defined $cur and list_has( $cur, $port );
+        }
+        restart_csf( );
+        restart_lfd( ) or print STDERR "Peringatan: lfd gagal direstart\n";
+        print "UI diaktifkan di port $port (HTTPS).\n";
+        print "  Pengguna : $user\n";
+        print "  Password : $pass\n";
+        print "Password hanya ditampilkan sekali. Catat sekarang.\n";
+        print "Port UI masih tertutup. Izinkan IP Anda: csf --uiallow IP-ANDA 1h\n";
+        my $t = conf_get( 'TESTING' );
+        print "PERINGATAN: mode TESTING aktif; firewall dilepas berkala sehingga UI terbuka untuk semua.\n"
+            . "            Jalankan 'csf --confirm' dulu, atau matikan UI sampai itu.\n"
+            if defined $t and $t eq '1';
+        return 1;
+    }
+
+    if ( $action eq 'off' )
+    {
+        conf_set( 'UI', '0' );
+        conf_set( 'UI_PASS', random_password( 24 ) );    # password lama tidak berlaku lagi
+        restart_lfd( ) or print STDERR "Peringatan: lfd gagal direstart\n";
+        print "UI dinonaktifkan.\n";
+        return 1;
+    }
+
+    die "Gunakan: csf --ui on|off|status\n";
+}
+
+sub do_uiallow
+{
+    lock( );
+    my ( $ip, $dur ) = @_;
+    die "Gunakan: csf --uiallow IP [durasi, mis. 30m 2h 1d]\n" unless defined $ip;
+    die "IP tidak valid: $ip\n" unless valid_ip( $ip );
+    my $secs = parse_duration( $dur ) // die "Durasi tidak valid: $dur (pakai 1m sampai 30d, mis. 30m, 2h, 1d)\n";
+    my $on   = conf_get( 'UI' );
+    die "UI belum aktif. Jalankan: csf --ui on\n" unless $on and $on eq '1';
+    my $port = conf_get( 'UI_PORT' ) || 6666;
+    run( bin_csf( ), '-ta', $ip, $secs, '-p', $port, '-d', 'in', 'csf-ui' )
+        or die "csf -ta gagal\n";
+    print "IP $ip boleh mengakses UI port $port selama $secs detik.\n";
+    return 1;
+}
+
+sub do_uideny
+{
+    lock( );
+    my ( $ip ) = @_;
+    die "Gunakan: csf --uideny IP\n" unless defined $ip;
+    die "IP tidak valid: $ip\n" unless valid_ip( $ip );
+    run( bin_csf( ), '-tr', $ip ) or die "csf -tr gagal\n";
+    print "Izin sementara untuk $ip dicabut.\n";
+    return 1;
+}
+
+# #
+#   VPN
+# #
+
+use constant VPN_DEFAULT => {
+    openvpn   => { port => 1194,  proto => 'udp', iface => 'tun+', subnet => '10.8.0.0/24' },
+    wireguard => { port => 51820, proto => 'udp', iface => 'wg+',  subnet => '10.7.0.0/24' },
+};
+
+sub vpn_begin { my ( $n ) = @_; return "# BEGIN csf-vpn-$n (dikelola oleh csf --vpn, jangan diedit)" }
+sub vpn_end   { my ( $n ) = @_; return "# END csf-vpn-$n" }
+
+sub strip_block
+{
+    my ( $b, $e, @lines ) = @_;
+    my @out;
+    my $in = 0;
+    for my $l ( @lines )
+    {
+        if    ( $l eq $b ) { $in = 1; next }
+        elsif ( $l eq $e ) { $in = 0; next }
+        push @out, $l unless $in;
+    }
+    return @out;
+}
+
+sub vpn_block
+{
+    my ( $name, $d ) = @_;
+    my ( $i, $s ) = ( $d->{iface}, $d->{subnet} );
+    return (
+        vpn_begin( $name ),
+        'WANIF=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n \'s/.* dev \([^ ]*\).*/\1/p\' | head -n1)',
+        "iptables -I INPUT 1 -i $i -j ACCEPT",
+        "iptables -I OUTPUT 1 -o $i -j ACCEPT",
+        "iptables -I FORWARD 1 -i $i -j ACCEPT",
+        "iptables -I FORWARD 1 -o $i -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT",
+        "[ -n \"\$WANIF\" ] && iptables -t nat -A POSTROUTING -s $s -o \"\$WANIF\" -j MASQUERADE",
+        vpn_end( $name ),
+    );
+}
+
+sub do_vpn
+{
+    lock( );
+    my ( $name, $action, $port, $subnet ) = @_;
+    my $def = VPN_DEFAULT->{ $name // '' } or die "Gunakan: csf --vpn openvpn|wireguard on|off|status [port] [subnet]\n";
+    $action //= 'status';
+    my %d = %$def;
+    if ( defined $port )   { valid_port( $port ) or die "Port tidak valid: $port\n"; $d{port} = $port }
+    if ( defined $subnet ) { ( valid_cidr( $subnet ) == 4 and $subnet =~ m{/} ) or die "Subnet tidak valid (contoh 10.8.0.0/24): $subnet\n"; $d{subnet} = $subnet }
+
+    my $post = path_post( );
+    my @lines = -e $post ? slurp_lines( $post ) : ( '#!/bin/bash' );
+    my $has = grep { $_ eq vpn_begin( $name ) } @lines;
+
+    if ( $action eq 'status' )
+    {
+        print "$name: " . ( $has ? 'AKTIF' : 'nonaktif' ) . "\n";
+        return 1;
+    }
+
+    my @keys = $d{proto} eq 'tcp' ? qw( TCP_IN TCP6_IN ) : qw( UDP_IN UDP6_IN );
+
+    if ( $action eq 'on' )
+    {
+        @lines = strip_block( vpn_begin( $name ), vpn_end( $name ), @lines );
+        push @lines, vpn_block( $name, \%d );
+        write_lines( $post, @lines );
+        chmod 0755, $post;
+        for my $k ( @keys )
+        {
+            my $cur = conf_get( $k );
+            conf_set( $k, list_add( $cur, $d{port} ) ) if defined $cur;
+        }
+        write_lines( path_sysctl( ), 'net.ipv4.ip_forward = 1', 'net.ipv6.conf.all.forwarding = 1' );
+        run( '/sbin/sysctl', '-q', '-p', path_sysctl( ) ) unless $ENV{CSFID_NOSYSCTL};
+        print "$name: aturan ditambahkan ($d{iface}, port $d{port}/$d{proto}, subnet $d{subnet}).\n";
+        restart_csf( ) or print STDERR "csf -r gagal\n";
+        return 1;
+    }
+
+    if ( $action eq 'off' )
+    {
+        @lines = strip_block( vpn_begin( $name ), vpn_end( $name ), @lines );
+        write_lines( $post, @lines );
+        for my $k ( @keys )
+        {
+            my $cur = conf_get( $k );
+            conf_set( $k, list_del( $cur, $d{port} ) ) if defined $cur;
+        }
+        print "$name: aturan dihapus. IP forwarding (sysctl) dibiarkan; hapus " . path_sysctl( ) . " bila tidak diperlukan.\n";
+        restart_csf( ) or print STDERR "csf -r gagal\n";
+        return 1;
+    }
+
+    die "Gunakan: csf --vpn openvpn|wireguard on|off|status [port] [subnet]\n";
+}
+
+1;

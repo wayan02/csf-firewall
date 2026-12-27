@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+case "$1" in
+    configure)
+        # Installer upstream: tidak interaktif, mempertahankan konfigurasi yang ada.
+        # Juga menonaktifkan UFW dan menjalankan 'csf --sshsync'.
+        if ! sh /usr/share/csf-id/src/install.sh; then
+            echo "csf-id: installer gagal. Periksa log di atas." >&2
+            exit 1
+        fi
+        echo
+        echo "csf-id: CSF berjalan dalam mode TESTING (firewall dilepas otomatis dalam beberapa menit)."
+        echo "csf-id: buka sesi SSH baru; bila berhasil, jalankan: csf --confirm"
+        ;;
+esac
+exit 0

@@ -83,6 +83,7 @@ use ConfigServer::Secrets ( );
 use ConfigServer::LookUpIP ( );
 use ConfigServer::LineFilter ( );
 use ConfigServer::Sanitize ( );
+use ConfigServer::IdTools ( );
 
 # #
 #   Script › Module Load
@@ -391,6 +392,7 @@ elsif 	( $input{command} eq "--rbl" ) 													{ &dorbls }
 elsif 	( $input{command} eq "--initup" ) 												{ &doinitup }
 elsif 	( $input{command} eq "--initdown" ) 											{ &doinitdown }
 elsif 	( ( $input{command} eq "--profile" ) 		or ( $input{command} eq "-P" ) ) 	{ &doprofile }
+elsif 	( $input{command} =~ /\A--(?:ui|uiallow|uideny|cfonly|sshsync|vpn|confirm)\z/ ) 			{ &doidtools }
 elsif 	( $input{command} eq "--mregen" ) 												{ &domessengerv2 }
 elsif 	( $input{command} eq "--trace" ) 												{ &dotrace }
 elsif 	( ( $input{command} eq "--insiders" ) 		or ( $input{command} eq "-in" ) ) 	{ &doinsiders }
@@ -2733,6 +2735,35 @@ sub doakill
 # #
 #	Help
 # #
+
+# #
+#   CSF-ID: ui, uiallow, uideny, cfonly, sshsync, vpn
+#   Implementasi: ConfigServer/IdTools.pm
+# #
+
+sub doidtools
+{
+    my $cmd = $input{command};
+    my @a   = @ARGV[ 1 .. $#ARGV ];
+    my $ok  = eval
+    {
+        if    ( $cmd eq "--ui" )       { ConfigServer::IdTools::do_ui( $a[ 0 ] ) }
+        elsif ( $cmd eq "--uiallow" )  { ConfigServer::IdTools::do_uiallow( $a[ 0 ], $a[ 1 ] ) }
+        elsif ( $cmd eq "--uideny" )   { ConfigServer::IdTools::do_uideny( $a[ 0 ] ) }
+        elsif ( $cmd eq "--confirm" )  { ConfigServer::IdTools::do_confirm( ) }
+        elsif ( $cmd eq "--cfonly" )   { ConfigServer::IdTools::do_cfonly( $a[ 0 ] ) }
+        elsif ( $cmd eq "--sshsync" )  { ConfigServer::IdTools::do_sshsync( ( $a[ 0 ] // "" ) eq "--prune" ) }
+        elsif ( $cmd eq "--vpn" )      { ConfigServer::IdTools::do_vpn( @a[ 0 .. 3 ] ) }
+        1;
+    };
+    if ( !$ok )
+    {
+        my $err = $@ || "gagal";
+        print STDERR "csf: $err";
+        exit 1;
+    }
+    return;
+}
 
 sub dohelp
 {
@@ -5283,6 +5314,8 @@ END
 
 sub license_verify_background
 {
+    return;    # CSF-ID: tidak ada verifikasi lisensi ke pihak ketiga
+
     my $started = ConfigServer::License::verify_background(
         license     =>  $config{SPONSOR_LICENSE},
         urlget      =>  $urlget,
@@ -5301,6 +5334,13 @@ sub license_verify_background
 
 sub doupdate
 {
+    if ( $config{DOWNLOADSERVER} =~ /\.invalid\z/ )
+    {
+        print "Pembaruan otomatis dinonaktifkan di CSF-ID (tidak ada server update bawaan).\n";
+        print "Perbarui dengan paket/rilis dari repo CSF-ID.\n";
+        exit 0;
+    }
+
     my $force = 0;
     my $actv  = "";
 
@@ -5488,6 +5528,13 @@ sub doupdate
 
 sub docheck
 {
+    if ( $config{DOWNLOADSERVER} =~ /\.invalid\z/ )
+    {
+        print "Pembaruan otomatis dinonaktifkan di CSF-ID (tidak ada server update bawaan).\n";
+        print "Perbarui dengan paket/rilis dari repo CSF-ID.\n";
+        exit 0;
+    }
+
     # Stable Release Channel
     my $url = "https://$config{DOWNLOADSERVER}/csf/version.txt";
     if ( $config{URLGET_SSL_DISABLED} == 1 )
@@ -7482,6 +7529,9 @@ $fport,    $fopen,$fconn,$fpid,            $fcmd,                               
 
 sub doinsiders
 {
+    print "Program sponsor/Insiders upstream tidak tersedia di CSF-ID.\n";
+    exit 0;
+
     print "\n  Checking CSF sponsorship and Insiders access\n";
 
     my $license = defined( $config{SPONSOR_LICENSE} ) ? $config{SPONSOR_LICENSE} : '';

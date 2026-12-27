@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  matrix:
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - ubuntu:22.04
+          - ubuntu:24.04
+          - ubuntu:26.04
+          - debian:12
+          - debian:13
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Dependensi
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            perl libwww-perl libio-socket-ssl-perl libio-socket-inet6-perl \
+            libnet-libidn-perl libsocket6-perl libnet-cidr-lite-perl \
+            libjson-perl libtest-simple-perl \
+            iptables ipset iproute2 curl openssl ca-certificates procps
+      - uses: actions/checkout@v4
+      - name: Matriks OS (kompilasi modul, sintaks, tes unit)
+        run: sh tests/matrix/run.sh
+
+  deb:
+    name: Bangun paket .deb
+    runs-on: ubuntu-latest
+    needs: matrix
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh packaging/build-deb.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: csf-id-deb
+          path: dist/*.deb

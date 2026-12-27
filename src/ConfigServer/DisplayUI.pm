@@ -448,13 +448,6 @@ sub main
         print "</div>\n";
         &renderBtnReturn;
     }
-    elsif ( $FORM{action} eq "license_portal" )
-    {
-        print ConfigServer::License::portal_html(
-            license     => $config{SPONSOR_LICENSE},
-            config      => \%config,
-        );
-    }
     elsif ( $FORM{action} eq "lfdstatus" )
     {
         print "<div><p>Show lfd status...</p>\n<pre class='comment' style='white-space: pre-wrap;'>\n";
@@ -707,7 +700,7 @@ sub main
             $FORM{ports} = "*"
         }
 
-        print "<div><p>Temporarily " . ConfigServer::Sanitize::html_escape( $FORM{do} ) . "ing $FORM{ip} for $FORM{timeout} seconds:</p>\n<pre class='comment' style='white-space: pre-wrap;'>\n";
+        print "<div><p>Temporarily " . ConfigServer::Sanitize::html_escape( $FORM{do} ) . "ing $FORM{ip} for " . ConfigServer::Sanitize::html_escape( $FORM{timeout} ) . " seconds:</p>\n<pre class='comment' style='white-space: pre-wrap;'>\n";
         if ($FORM{do} eq "block")
         {
             &printcmd("/usr/sbin/csf","-td",$FORM{ip},$FORM{timeout},"-p",$FORM{ports},$FORM{comment});
@@ -1826,7 +1819,7 @@ EOF
         if ($FORM{dur} eq "days") {$FORM{timeout} = $FORM{timeout} * 60 * 60 * 24}
         if ($FORM{ports} eq "") {$FORM{ports} = "*"}
     
-        print "<div><p>cluster Temporarily " . ConfigServer::Sanitize::html_escape( $FORM{do} ) . "ing $FORM{ip} for $FORM{timeout} seconds:</p>\n<pre class='comment' style='white-space: pre-wrap;'>\n";
+        print "<div><p>cluster Temporarily " . ConfigServer::Sanitize::html_escape( $FORM{do} ) . "ing $FORM{ip} for " . ConfigServer::Sanitize::html_escape( $FORM{timeout} ) . " seconds:</p>\n<pre class='comment' style='white-space: pre-wrap;'>\n";
     
         if ($FORM{do} eq "block")
         {
@@ -3845,7 +3838,6 @@ EOF
         }
         print "<li><a data-toggle='tab' href='#other'>Tools</a></li>\n";
         print "<li><a data-toggle='tab' href='#resources'>Resources</a></li>\n";
-        print "<li><a data-toggle='tab' href='#insiders'>Insiders</a></li>\n";
         print "</ul><br>\n";
 
         # #
@@ -4163,93 +4155,14 @@ EOF
         __          "<form action='$script' method='post'>\n";
         __              "<table class='table table-bordered table-striped'>\n";
         __                  "<thead><tr><th colspan='2'>Resources</th></tr></thead>";
-        __                  "<tr><td><a href='https://github.com/aetherinox/csf-firewall' target='_blank' class='btn btn-default' style='width: 200px;'>Repository</a></td><td style='width:100%'>View our source code; submit issues to the developers</td></tr>\n";
-        __                  "<tr><td><a href='https://docs.configserver.dev' target='_blank' class='btn btn-default' style='width: 200px;'>Documentation</a></td><td style='width:100%'>View the CSF documentation</td></tr>\n";
-        __                  "<tr><td><a href='https://download.configserver.dev' target='_blank' class='btn btn-default' style='width: 200px;'>Download</a></td><td style='width:100%'>Manually download the latest version of CSF</td></tr>\n";
-        __                  "<tr><td><a href='https://blocklist.configserver.dev/help' target='_blank' class='btn btn-default' style='width: 200px;'>Blocklist API</a></td><td style='width:100%'>Utilize our blocklist service with <code>csf.blocklists</code> to restrict malicious traffic and bad actors</td></tr>\n";
-        __                  "<tr><td><a href='https://discord.configserver.dev' target='_blank' class='btn btn-default' style='width: 200px;'>Discord</a></td><td style='width:100%'>Speak to others in the community, ask questions, share setups</td></tr>\n";
-        __                  "<tr><td><a href='https://docs.configserver.dev/insiders' target='_blank' class='btn btn-default' style='width: 200px;'>Insiders</a></td><td style='width:100%'>Learn more about our insiders program</td></tr>\n";
+        __                  "<tr><td><a href='https://github.com/wayan02/csf-firewall' target='_blank' class='btn btn-default' style='width: 200px;'>Repositori</a></td><td style='width:100%'>Kode sumber CSF-ID; laporkan bug lewat issue</td></tr>\n";
+        __                  "<tr><td><a href='https://github.com/wayan02/csf-firewall/tree/main/docs-id' target='_blank' class='btn btn-default' style='width: 200px;'>Dokumentasi</a></td><td style='width:100%'>Panduan CSF-ID (Bahasa Indonesia)</td></tr>\n";
         __              "</table>\n";
         __          "</form>\n";
         __      "</div> <!-- end id='insiders' -->\n"; # end TAB id='insiders'
 
-        # #
-        #   Tab > Insiders
-        # #
-
-        __ 		"<div id='insiders' class='tab-pane active'>\n";
-        __ 			"<div id='sponsor' class='tab-pane'>\n";
-        __ 				"<div class='panel panel-default'>\n";
-        __ 					"<div class='panel-heading text-center'><h4 style='height: 12px;line-height: 12px;'><span>Sponsorship & Insiders Program</span></h4></div>\n";
-                            if ( !$config{SPONSOR_LICENSE} )
-                            {
-        __						"<div class='panel-body'>\n";
-        __							"CSF will always be <b>free</b>. If you wish to donate / contribute to CSF, you will receive the following benefits:\n";
-        __							"<ul style='text-align:left;'>\n";
-        __								"<li style='font-size:9pt;'><a target='_blank' href='https://docs.configserver.dev/insiders'>License key</a> for <a target='_blank' href='https://docs.configserver.dev/insiders'>Insiders access</a></b> to early releases of CSF before the public.</li>\n";
-        __								"<li style='font-size:9pt;'>Access to our <a target='_blank' href='https://blocklist.configserver.dev/help'>Blocklist Service</a> API with features such as <code>?include</code>, <code>?excldue</code>, <code>?limit</code>. (Over 1 million blocked bad-actor IPs)</li>\n";
-        __								"<li style='font-size:9pt;'>Access to security tools via our <a target='_blank' href='https://sponsor.configserver.dev/'>Sponsor Portal</a></li>\n";
-        __								"<li style='font-size:9pt;'><a target='_blank' href='https://discord.configserver.dev'>Discord</a> Sponsor role.</li>\n";
-        __								"<li style='font-size:9pt;'>This message and sponsor icon will disappear in CSF Interface.</li>\n";
-        __								"<li style='font-size:9pt;'>Added to our <a target='_blank' href='https://docs.configserver.dev/insiders/sponsors/'>Sponsor</a> membership page.</li>\n";
-        __							"</ul>\n";
-        __						"</div>\n";
-                            }
-        __                  "<form action='$script' method='post'>\n";
-        __                      "<table class='table table-bordered table-striped' style='margin-bottom:0px;'>\n";
-                                    if ( !$config{SPONSOR_LICENSE} )
-                                    {
-        __                              "<tr><td><a target='_blank' href='https://buymeacoffee.com/aetherinox' class='btn btn-default' style='width: 200px;'>Join as Sponsor</a></td><td style='width:100%'><div id='license-status'>Checking license ... </div></td></tr>\n";
-                                    }
-                                    else
-                                    {
-        __                              "<tr><td><a target='_blank' href='https://docs.configserver.dev/insiders/sponsors/' class='btn btn-default' style='width: 200px;'>Sponsor Status</a></td><td style='width:100%'><div id='license-status'>Checking license ... </div></td></tr>\n";
-                                    }
-        __                          "<tr><td><a target='_blank' href='https://docs.configserver.dev/insiders/about' class='btn btn-default' style='width: 200px;'>Insiders Channel</a></td><td style='width:100%'><div id='insiders-status'>Checking status ... </div></td></tr>\n";
-        __                          "<tr><td><button type='submit' form='license-portal' class='btn btn-default' style='width: 200px;'>Portal</button></td><td style='width:100%'><a href='javascript:fillfield(\"ignoreip\",\"$ENV{REMOTE_ADDR}\")'><span class='glyphicon glyphicon-info-sign' style='font-size:1.3em;top:0;vertical-align:middle;padding-right:5px;' data-tooltip='tooltip' title='External Sponsor Portal provided as a thank you to sponsors. No CSF features are paywalled.'></span></a> Access to server diagnostics, port scanning, IP reputation, security checks, and more, with zero logging.</td></tr>\n";
-        __                      "</table>\n";
-        __                  "</form>\n";
-        __                  "<form id='license-portal' action='$script' method='post' target='_blank' rel='noopener'><input type='hidden' name='action' value='license_portal'></form>\n";
-        __              "</div>\n";
-        __          "</div>\n";
-        __      "</div> <!-- end id='insiders' -->\n"; # end TAB id='insiders'
         __  "</div><!-- end class='tab-content' -->\n"; # end TAB class='tab-content'
 
-# #
-#   DisplayUI › License
-#   
-#   Read cached license status once page loaded. Output as json.
-#   
-#   @note       Remove all sponsor text after key is provided.
-#               Does not contact license server.
-# #
-
-my $license_json = ConfigServer::License::json_status(
-    license     => $config{SPONSOR_LICENSE},
-    insiders    => $config{SPONSOR_RELEASE_INSIDERS},
-);
-
-print <<END_JS;
-<script>
-( function( )
-{
-    const license_data  = $license_json;
-    const div_license   = document.getElementById( 'license-status' );
-    const div_insiders  = document.getElementById( 'insiders-status' );
-
-    if ( div_license )
-    {
-        const msg               = document.createElement( 'div' );
-        msg.textContent         = license_data.licenseText;
-        div_license.textContent = '';
-        div_license.appendChild ( msg );
-    }
-
-    if ( div_insiders )
-        div_insiders.textContent = license_data.insidersText;
-})();
-</script>
-END_JS
 
         # #
         #   Mobile
@@ -4313,10 +4226,6 @@ END_JS
 
         if ( $codename eq "webmin" )
         {
-            print "<div class='panel panel-info'>\n";
-            print "<div class='panel-heading'>Development Contribution</div>";
-            print "<div class='panel-body'>We are very happy to be able to provide this and other products for free. However, it does take time for us to develop and maintain them. If you would like to help with their development by providing a contribution, please <a href='https://buymeacoffee.com/aetherinox'>visit here</a> for details</div>\n";
-            print "</div>\n";
         }
 
     }
@@ -4342,61 +4251,12 @@ END_JS
         if ( $codename eq "generic" || $codename eq "cyberpanel" || $codename eq "cwp" || $codename eq "directadmin" || $codename eq "cpanel" || $codename eq "interworx" || $codename eq "vestacp" )
         {
 
-            # #
-            #   Footer › Sponsor Status
-            #   
-            #   Reads saved result of the last license check
-            #   (/var/lib/csf/license.cache). Don't contact the
-            #   license server.
-            # #
-
-            my $hide_icon           = defined( $config{SPONSOR_ICON_HIDE} ) ? $config{SPONSOR_ICON_HIDE}    : '0';
-            my $icon_anim           = defined( $config{SPONSOR_ICON_ANIM} ) ? $config{SPONSOR_ICON_ANIM}    : '';
-
-            my $license_data        = ConfigServer::License::status_cached(
-                license     => $config{SPONSOR_LICENSE},
-                insiders    => $config{SPONSOR_RELEASE_INSIDERS},
-            );
-
-            my $is_sponsor          = ( ref( $license_data ) eq 'HASH' && $license_data->{valid} )    ? 1 : 0;
-            my $is_insiders         = ( ref( $license_data ) eq 'HASH' && $license_data->{insiders} ) ? 1 : 0;
-
             print "<div class='footer'>";
                 print "<div class='footer-left'>";
 
-                    # #
-                    #   Heart icon; always shown to users not sponsors.
-                    #   Sponsors can hide it with SPONSOR_ICON_HIDE = "1"
-                    # #
-
-                    print "<button id='btn-sponsor' class='btn-footer btn-sponsor'><i class='axs ax-heart"
-                        . ( $icon_anim eq '1' ? " heart" : "" )
-                        . "'></i></button>"
-                        if !$is_sponsor || $hide_icon ne '1';
-
-                    # #
-                    #   Sponsor Only
-                    # #
-
-                    if ( $is_sponsor )
-                    {
-                        print "<button id='btn-sponsor-portal' class='btn-footer btn-sponsor-portal'><i class='axs ax-door-open'></i></button>";
-                    }
-
-                    # #
-                    #   Insiders Only
-                    # #
-
-                    if ( $is_insiders )
-                    {
-                        # print "<button id='btn-insiders' class='btn-footer btn-insiders'><i class='axs ax-flask'></i></button>";
-                    }
-
-                    print "<button id='btn-blocklist' class='btn-footer btn-blocklist'><i class='axs ax-block-brick-fire'></i></button>";
-                    print "<button id='btn-status' class='btn-footer btn-status'><i class='axs ax-wave-pulse'></i></button>";
                     print "<button id='btn-repo' class='btn-footer btn-repo'><i class='axb ax-github'></i></button>";
 
-                    print "<span class='copyright'>&copy; $year ConfigServer Firewall - <code>v$myv ($codename)</code></span>";
+                    print "<span class='copyright'>&copy; $year CSF-ID (fork ConfigServer Security &amp; Firewall) - <code>v$myv ($codename)</code></span>";
                 print "</div>";
 
                 print "<div class='footer-right'>";
@@ -4419,7 +4279,7 @@ END_JS
         {
             print "<br>\n";
             print "<div class='well well-sm'>csf: v$myv</div>";
-            print "<p>&copy; 2006-$year <a href='https://github.com/Aetherinox/csf-firewall' target='_blank'>ConfigServer Security & Firewall</a> - <code>v$myv ($codename)</code></p>\n";
+            print "<p>&copy; 2006-$year <a href='https://github.com/wayan02/csf-firewall' target='_blank'>CSF-ID</a> - <code>v$myv ($codename)</code></p>\n";
             print "</div>\n";
         }
 
@@ -4905,27 +4765,6 @@ EOF
         #   File Blocklists
         # #
 
-        if ( $filename eq 'csf.blocklists' )
-        {
-            print 		"<div id='insiders' class='tab-pane active'>\n";
-            print 			"<div id='sponsor' class='tab-pane'>\n";
-            print 				"<div class='panel panel-default'>\n";
-            print 					"<div class='panel-heading' style='line-height: 2.5em;height: 2.5em;font-weight:bold;'>CSF Blocklist Service</div>\n";
-            print						"<div class='panel-body'>\n";
-            print							"We provide a full <a target='_blank' href='https://blocklist.configserver.dev/help'>Blocklist API Service</a> which can be enabled via the file below. You can also use any 3rd-party blocklists available on the internet.";
-            print							"<ul style='text-align:left;'>\n";
-            print								"<li style='font-size:9pt;'>Includes popular <a target='_blank' href='https://blocklist.configserver.dev/master.ipset'>master.ipset</a> and <a target='_blank' href='https://blocklist.configserver.dev/highrisk.ipset'>highrisk.ipset</a> blocklists.</li>\n";
-            print								"<li style='font-size:9pt;'>Millions of bad-actor IPs reported for brute-force, IoT, port-scanning, SSH abuse, and more.</li>\n";
-            print								"<li style='font-size:9pt;'>Includes ASN and full country-level blocklists.</li>\n";
-            print								"<li style='font-size:9pt;'>Updated automatically multiple times per day.</li>\n";
-            print								"<li style='font-size:9pt;'><a target='_blank' href='https://blocklist.configserver.dev/help'>Blocklist API</a> offers customization parameters such as <code>?include</code>, <code>?exclude</code>, <code>?limit</code>, <code>?ipVersion</code>, <code>?note</code> </li>\n";
-            print								"<li style='font-size:9pt;'>View full feature list and documentation <a target='_blank' href='https://blocklist.configserver.dev/help'>here</a></li>\n";
-            print							"</ul>\n";
-            print						"</div>\n";
-            print 				"</div>\n";
-            print			"</div>\n";
-            print 		"</div> <!-- end id='insiders' -->\n"; # end TAB id='insiders'
-        }
 
         if ($config{DIRECTADMIN})
         {

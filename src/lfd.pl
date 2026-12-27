@@ -13513,7 +13513,7 @@ sub ui
                         $valid = "login";
                     }
                     if (defined $FORM{csflogin} and $valid ne "fail") {
-                        if ($FORM{csflogin} eq $config{UI_USER} and $FORM{csfpassword} eq $config{UI_PASS}) {
+                        if ( ui_const_eq( $FORM{csflogin}, $config{UI_USER} ) & ui_const_eq( $FORM{csfpassword}, $config{UI_PASS} ) ) {
                             $valid = "yes";
                         } else {
                             $valid = "fail";
@@ -13602,9 +13602,9 @@ sub ui
 
                     if ( $valid eq "yes" )
                     {
-                        srand;
-                        $session    = join '', map { $chars[ rand( @chars ) ]} ( 1..( 15 + int( rand( 15 ) ) ) );
-                        $cookie     = join '', map { $chars[ rand( @chars ) ]} ( 1..( 15 + int( rand( 15 ) ) ) );
+                        # CSF-ID: token sesi dari /dev/urandom (bukan rand() Perl), 32 karakter
+                        $session    = ui_random_token( 32 );
+                        $cookie     = ui_random_token( 32 );
 
                         my $md5current  = Digest::MD5->new;
                         $md5current->add( $header{'user-agent'} );
@@ -13630,9 +13630,9 @@ sub ui
                         print $SESSION "login|$time|$time|$session|$cookie|$peeraddress|$md5sum|$app_name\n";
                         close ( $SESSION );
 
-                        print "HTTP/1.0 301 Moved Permanently\r\n";
+                        print "HTTP/1.0 301 Moved Permanently\r\n"; print ui_security_headers( );
                         print "Location: /$session/\r\n";
-                        print "Set-Cookie: csfsession=$cookie; secure\r\n";
+                        print "Set-Cookie: csfsession=$cookie; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
                         print "\r\n";
 
                         ConfigServer::Logger::logfile( "UI: Successful login from $peeraddress" );
@@ -13656,7 +13656,7 @@ sub ui
 
                     if ( $valid eq "login" || $valid eq "login-retry" )
                     {
-                        print "HTTP/1.0 200 OK\r\n";
+                        print "HTTP/1.0 200 OK\r\n"; print ui_security_headers( );
                         print "Content-type: text/html\r\n";
                         print "\r\n";
                         print "<!DOCTYPE html>\n";
@@ -14224,7 +14224,7 @@ SVG_EOF
 
                         if ( $file eq "/" )
                         {
-                            print "HTTP/1.0 200 OK\r\n";
+                            print "HTTP/1.0 200 OK\r\n"; print ui_security_headers( );
                             if ( $app_name eq "csf" )
                             {
                                 open ( my $IN, "<", "/etc/csf/version.txt" ) or die $!;
@@ -14668,7 +14668,7 @@ EOF
                                 $type = "jpeg";
                             }
 
-                            print "HTTP/1.0 200 OK\r\n";
+                            print "HTTP/1.0 200 OK\r\n"; print ui_security_headers( );
                             if ( $file =~ /^\/images\/((\w+\/)?(\w+\/)?(\w+\/)?[\w\-]+\.(gif|png|jpg))/i )
                             {
                                 print "Content-type: image/$type\r\n";
@@ -14729,9 +14729,58 @@ EOF
     return;
 }
 
+# #
+#   CSF-ID: bantuan keamanan UI
+# #
+
+# Header keamanan untuk semua respons UI. Referrer-Policy penting karena ID sesi ada di path URL.
+sub ui_security_headers
+{
+    return "X-Frame-Options: SAMEORIGIN\r\n"
+         . "X-Content-Type-Options: nosniff\r\n"
+         . "Referrer-Policy: no-referrer\r\n"
+         . "Cache-Control: no-store\r\n";
+}
+
+# Token acak kuat dari /dev/urandom; hanya [0-9a-zA-Z]. Mati bila tidak bisa membaca urandom.
+sub ui_random_token
+{
+    my ( $len ) = @_;
+    my @c = ( '0'..'9', 'a'..'z', 'A'..'Z' );
+    open( my $fh, '<', '/dev/urandom' ) or die "UI: tidak bisa membuka /dev/urandom: $!";
+    binmode $fh;
+    my $t = '';
+    while ( length $t < $len )
+    {
+        read( $fh, my $b, 1 ) or die "UI: gagal membaca /dev/urandom";
+        my $o = ord $b;
+        next if $o >= 248;
+        $t .= $c[ $o % 62 ];
+    }
+    close $fh;
+    return $t;
+}
+
+# Perbandingan string tanpa bocor waktu. Nilai 1 bila sama, 0 bila beda.
+sub ui_const_eq
+{
+    my ( $a, $b ) = @_;
+    $a = '' unless defined $a;
+    $b = '' unless defined $b;
+    my $diff = length( $a ) ^ length( $b );
+    my $max  = length( $a ) > length( $b ) ? length( $a ) : length( $b );
+    for my $i ( 0 .. $max - 1 )
+    {
+        my $ca = $i < length( $a ) ? ord( substr( $a, $i, 1 ) ) : 0;
+        my $cb = $i < length( $b ) ? ord( substr( $b, $i, 1 ) ) : 0;
+        $diff |= ( $ca ^ $cb );
+    }
+    return $diff == 0 ? 1 : 0;
+}
+
 sub ui_403
 {
-    print "HTTP/1.0 403 Forbidden\r\n";
+    print "HTTP/1.0 403 Forbidden\r\n"; print ui_security_headers( );
     print "Content-type: text/html\r\n";
     print "\r\n";
     print "<html>\n<head>\n<title>403 Forbidden</title>\n</head>\n<body>\n";
@@ -14743,7 +14792,7 @@ sub ui_403
 
 sub ui_413
 {
-    print "HTTP/1.0 413 Request Entity Too Large\r\n";
+    print "HTTP/1.0 413 Request Entity Too Large\r\n"; print ui_security_headers( );
     print "Content-type: text/html\r\n";
     print "\r\n";
     print "<html>\n<head>\n<title>413 Request Entity Too Large</title>\n</head>\n<body>\n";

@@ -6,6 +6,8 @@ echo
 
 if test `cat /proc/1/comm` = "systemd"
 then
+    systemctl disable csf-sshsync.path csf-cfupdate.timer
+    systemctl stop csf-sshsync.path csf-cfupdate.timer
     systemctl disable csf.service
     systemctl disable lfd.service
     systemctl stop lfd.service
@@ -13,6 +15,10 @@ then
 
     rm -fv /usr/lib/systemd/system/csf.service
     rm -fv /usr/lib/systemd/system/lfd.service
+    rm -fv /usr/lib/systemd/system/csf-sshsync.path /usr/lib/systemd/system/csf-sshsync.service
+    rm -fv /usr/lib/systemd/system/csf-cfupdate.service /usr/lib/systemd/system/csf-cfupdate.timer
+    rm -fv /etc/systemd/system/ssh.service.d/csf-sshsync.conf /etc/systemd/system/sshd.service.d/csf-sshsync.conf
+    rmdir /etc/systemd/system/ssh.service.d /etc/systemd/system/sshd.service.d 2>/dev/null
     systemctl daemon-reload
 else
     if [ -f /etc/redhat-release ]; then

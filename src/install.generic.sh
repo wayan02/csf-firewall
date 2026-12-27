@@ -230,6 +230,7 @@ fi
 
 if [ "$dr" = "false" ]; then
     run copi --if-missing "csf.generic.conf"        "/etc/csf/csf.conf"
+    run chmod 600 "/etc/csf/csf.conf"      # CSF-ID: berisi UI_PASS; hanya root yang boleh membaca
     run copi --if-missing "csf.generic.allow"       "/etc/csf/csf.allow"
     run copi --if-missing "csf.deny"                "/etc/csf/"
     run copi --if-missing "csf.redirect"            "/etc/csf/"
@@ -648,7 +649,7 @@ fi
 #   Copy local file csget.pl => /etc/cron.daily/csget
 # #
 
-installer_csget_cron
+# CSF-ID: cek versi ke server pihak ketiga dimatikan (installer_csget_cron tidak dipanggil)
 
 # #
 #   Installer › Auto Migration › Init
@@ -778,6 +779,22 @@ if [ "$(cat /proc/1/comm 2>/dev/null)" = "systemd" ]; then
     unset lfd_service_copy_status csf_service_copy_status
 
     # #
+    #   CSF-ID › Unit tambahan (sinkron port SSH, pembaruan IP Cloudflare)
+    # #
+
+    for unit in csf-sshsync.path csf-sshsync.service csf-cfupdate.service csf-cfupdate.timer; do
+        run -l copi "${unit}" "/usr/lib/systemd/system/"
+        run chmod 644 "/usr/lib/systemd/system/${unit}"
+    done
+
+    # Drop-in: jalankan sinkron port SSH setelah ssh/sshd berhasil start
+    for svc in ssh sshd; do
+        run mkdir -p "/etc/systemd/system/${svc}.service.d"
+        run cp -f "csf-sshsync-dropin.conf" "/etc/systemd/system/${svc}.service.d/csf-sshsync.conf"
+        run chmod 644 "/etc/systemd/system/${svc}.service.d/csf-sshsync.conf"
+    done
+
+    # #
     #   Override ownership and perms preserved by cp -a with known values.
     # #
 
@@ -828,6 +845,15 @@ if [ "$(cat /proc/1/comm 2>/dev/null)" = "systemd" ]; then
     else
         info "    Systemctl service ${bluel}firewalld.service${greym} was not found; skipping"
     fi
+
+    # #
+    #   CSF-ID › Aktifkan pemantau port SSH dan timer Cloudflare.
+    #   Timer Cloudflare aman dinyalakan: tidak berbuat apa-apa kecuali
+    #   'csf --cfonly on' pernah dijalankan.
+    # #
+
+    run -l systemctl enable csf-sshsync.path
+    run -l systemctl enable csf-cfupdate.timer
 else
     ok "    Systemd not found in PID 1; Using ${greenl}SysV Init${greym}"
 
@@ -875,6 +901,91 @@ else
 
     ok "    Detected ${greenl}${_user_system}${greym}"
 fi
+
+# #
+#   CSF-ID › Nonaktifkan UFW
+#   
+#   UFW dan CSF sama-sama mengatur aturan firewall. Bila keduanya aktif
+#   mereka saling menimpa. UFW dinonaktifkan sekarang dan saat boot.
+#   Aturan UFW dicadangkan ke /root/ufw-backup-<tanggal>.tar.gz.
+# #
+
+installer_disable_ufw()
+{
+    if ! command -v ufw >/dev/null 2>&1 && [ ! -d /etc/ufw ]; then
+        info "    UFW tidak ditemukan; dilewati"
+        return 0
+    fi
+
+    ufw_active="no"
+    if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -qi '^Status: active'; then
+        ufw_active="yes"
+    fi
+    if command -v systemctl >/dev/null 2>&1 && systemctl is-enabled ufw.service >/dev/null 2>&1; then
+        ufw_active="yes"
+    fi
+
+    if [ "${ufw_active}" = "no" ]; then
+        info "    UFW terpasang tetapi tidak aktif; dilewati"
+        return 0
+    fi
+
+    warn "    UFW terdeteksi aktif. UFW dan CSF tidak boleh aktif bersamaan; UFW akan dinonaktifkan"
+
+    ufw_backup="/root/ufw-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
+    if [ -d /etc/ufw ] && tar -czf "${ufw_backup}" -C / etc/ufw etc/default/ufw 2>/dev/null; then
+        chmod 600 "${ufw_backup}"
+        ok "    Cadangan aturan UFW: ${bluel}${ufw_backup}${greym}"
+    else
+        warn "    Gagal membuat cadangan UFW; tetap dilanjutkan"
+    fi
+
+    # Tampilkan aturan UFW agar pengguna bisa membuka port yang sama di CSF
+    if command -v ufw >/dev/null 2>&1; then
+        label "    Aturan UFW saat ini (buka ulang di CSF bila perlu: csf -ap TCP_IN:PORT):"
+        ufw status 2>/dev/null | sed 's/^/        /'
+    fi
+
+    run -l ufw --force disable
+    if command -v systemctl >/dev/null 2>&1; then
+        run -l systemctl disable --now ufw.service
+    fi
+    # Pastikan tidak menyala lagi saat boot lewat ufw.conf
+    if [ -f /etc/ufw/ufw.conf ]; then
+        sed -i 's/^ENABLED=.*/ENABLED=no/' /etc/ufw/ufw.conf
+    fi
+
+    ok "    UFW dinonaktifkan (sekarang dan saat boot)"
+}
+
+installer_disable_ufw
+
+# #
+#   CSF-ID › Pasca-instal
+#   
+#   Buka port SSH yang sedang dipakai sshd supaya tidak terkunci, aktifkan
+#   IPv6 bila tersedia, lalu terapkan aturan. Mode TESTING tetap aktif:
+#   firewall otomatis dilepas dalam beberapa menit sampai Anda menjalankan
+#   'csf --confirm'.
+# #
+
+installer_postinstall()
+{
+    if [ "$dr" != "false" ]; then
+        info "    Dry run; langkah pasca-instal dilewati"
+        return 0
+    fi
+
+    if [ -d /proc/sys/net/ipv6 ] && [ -x /sbin/ip6tables -o -x /usr/sbin/ip6tables ]; then
+        sed -i 's/^IPV6 = "0"/IPV6 = "1"/' /etc/csf/csf.conf
+        info "    IPv6 tersedia; IPV6 diaktifkan di csf.conf"
+    fi
+
+    label "    Menyamakan port SSH dengan sshd"
+    /usr/sbin/csf --sshsync || warn "    csf --sshsync gagal; periksa port SSH di /etc/csf/csf.conf sebelum menutup sesi ini"
+}
+
+installer_postinstall
 
 # #
 #   Installer › Integration › Generic
