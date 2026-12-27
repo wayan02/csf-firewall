@@ -166,7 +166,7 @@ reset_log( );
     my $list = `tar -tzf $bk[0] 2>&1`;
     like( $list, qr/csf\.conf/, 'cadangan memuat csf.conf' );
     like( $o, qr/SHA256 paket cocok/, 'sha256 diperiksa' );
-    like( logtxt( ), qr/apt-get install -y \S+csf-id_all\.deb/, 'apt-get dipanggil dengan paket yang diunduh' );
+    like( logtxt( ), qr/apt-get install -y --reinstall \S+csf-id_all\.deb/, 'apt-get memasang paket yang diunduh dengan --reinstall (versi sama pun terpasang)' );
     unlike( logtxt( ), qr/LOCK-DIPEGANG/, 'kunci dilepas sebelum apt-get (tidak deadlock dengan postinst)' );
     like( logtxt( ), qr/csf -r/, 'csf -r dijalankan' );
     like( logtxt( ), qr/systemctl restart lfd/, 'lfd direstart' );

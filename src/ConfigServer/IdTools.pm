@@ -1089,7 +1089,7 @@ sub do_update
     local $ENV{DEBIAN_FRONTEND} = 'noninteractive';
     my $apt = $ENV{CSFID_APTGET} || '/usr/bin/apt-get';
     release_lock( );     # postinst paket memanggil 'csf --sshsync' yang memakai kunci yang sama
-    run( $apt, 'install', '-y', $deb )
+    run( $apt, 'install', '-y', '--reinstall', $deb )    # --reinstall: tanpa ini apt tidak berbuat apa-apa bila versinya sama (--force)
         or die "Pemasangan paket gagal. Konfigurasi Anda tidak diubah oleh pembaruan ini; cadangan: $bk\n";
 
     # 4. terapkan kode baru
